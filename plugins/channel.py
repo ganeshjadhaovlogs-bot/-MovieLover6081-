@@ -458,8 +458,15 @@ async def update_movie_message(client, base_name):
         except MessageNotModified:
             pass
         except MessageIdInvalid as e:
-            logger.warning(f"Message update skipped due to error: {e}")
-            pass
+            # The owner may have manually deleted the old announcement.
+            # Clear the stale ID and publish a fresh post for the re-uploaded movie.
+            logger.info("Old movie announcement %s is missing; creating a new one: %s", message_id, e)
+            await db.movie_updates.update_one(
+                {"_id": base_name},
+                {"$set": {"message_id": None, "is_photo": False}}
+            )
+            await send_movie_update(client, base_name)
+            return
         except Exception:
             try:
                 await client.delete_messages(
