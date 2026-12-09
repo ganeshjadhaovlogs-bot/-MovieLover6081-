@@ -1,7 +1,10 @@
 import re
 import logging
 import asyncio
+from io import BytesIO
 from datetime import datetime
+import aiohttp
+from PIL import Image, ImageOps, ImageDraw, ImageFont
 from collections import defaultdict
 from plugins.Dreamxfutures.Imdbposter import get_movie_detailsx, fetch_image, get_movie_details
 from database.users_chats_db import db
@@ -352,6 +355,71 @@ async def _process_with_lock(client, filename, caption, media_info, base_name, p
         movie_doc["files"].append(file_data)
         schedule_update(client, base_name)
 
+async def _make_channel_thumbnail(poster_url, title, year=None, genres=""):
+    """Return a consistent 16:9 thumbnail; create a branded fallback if no artwork exists."""
+    output = BytesIO()
+    if poster_url:
+        try:
+            timeout = aiohttp.ClientTimeout(total=25)
+            async with aiohttp.ClientSession(timeout=timeout) as session:
+                async with session.get(poster_url) as response:
+                    response.raise_for_status()
+                    raw = await response.read()
+            with Image.open(BytesIO(raw)) as original:
+                thumb = ImageOps.fit(
+                    original.convert("RGB"),
+                    (1280, 720),
+                    method=getattr(Image, "Resampling", Image).LANCZOS
+                )
+                thumb.save(output, format="JPEG", quality=90, optimize=True)
+                output.name = "movie_thumbnail.jpg"
+                output.seek(0)
+                return output
+        except Exception as e:
+            logger.warning("Could not load poster for %s; generating fallback thumbnail: %s", title, e)
+
+    # Artwork fallback: a clean, readable 16:9 title card instead of a text-only post.
+    width, height = 1280, 720
+    thumb = Image.new("RGB", (width, height), (20, 31, 48))
+    draw = ImageDraw.Draw(thumb)
+    for y in range(height):
+        shade = int(18 + (y / height) * 24)
+        draw.line((0, y, width, y), fill=(shade, shade + 10, shade + 25))
+    draw.rounded_rectangle((54, 54, width - 54, height - 54), radius=34, outline=(85, 164, 220), width=5)
+    try:
+        title_font = ImageFont.truetype("DejaVuSans-Bold.ttf", 76)
+        detail_font = ImageFont.truetype("DejaVuSans.ttf", 34)
+        brand_font = ImageFont.truetype("DejaVuSans-Bold.ttf", 28)
+    except Exception:
+        title_font = detail_font = brand_font = ImageFont.load_default()
+
+    clean_title = re.sub(r"\\s+", " ", str(title or "New Movie")).strip()
+    words, lines, current = clean_title.split(), [], ""
+    for word in words:
+        candidate = f"{current} {word}".strip()
+        if draw.textbbox((0, 0), candidate, font=title_font)[2] > width - 180 and current:
+            lines.append(current)
+            current = word
+        else:
+            current = candidate
+    if current:
+        lines.append(current)
+    lines = lines[:3]
+    line_height = 100
+    y = 230 - (len(lines) - 1) * 48
+    for line in lines:
+        draw.text((90, y), line, font=title_font, fill=(255, 255, 255), stroke_width=1, stroke_fill=(10, 15, 24))
+        y += line_height
+    details = "  •  ".join(x for x in [str(year or "").strip(), str(genres or "").strip()] if x and x.lower() != "n/a")
+    if details:
+        draw.text((94, min(y + 18, 590)), details[:72], font=detail_font, fill=(176, 211, 238))
+    draw.text((94, 620), "MOVIE LOVER 6081  •  NEW UPDATE", font=brand_font, fill=(255, 190, 90))
+    thumb.save(output, format="JPEG", quality=90, optimize=True)
+    output.name = "movie_thumbnail.jpg"
+    output.seek(0)
+    return output
+
+
 async def send_movie_update(client, base_name):
     max_retries = 3
     for attempt in range(max_retries):
@@ -367,53 +435,32 @@ async def send_movie_update(client, base_name):
                     url=f"https://t.me/{temp.U_NAME}?start=getfile-{base_name.replace(' ', '-')}"
                 )
             ]])
-            size=(2560, 1440) if LANDSCAPE_POSTER and TMDB_POSTER and movie_doc.get("is_backdrop") and not movie_doc.get("error_tmdb") else (853, 1280)
-            if movie_doc.get("poster_url") and not LINK_PREVIEW:
-                resized_poster = await fetch_image(movie_doc["poster_url"], size)
-                if resized_poster:
-                    msg = await client.send_photo(
-                        chat_id=MOVIE_UPDATE_CHANNEL,
-                        photo=resized_poster,
-                        caption=text,
-                        reply_markup=buttons,
-                        parse_mode=enums.ParseMode.HTML
-                    )
-                    is_photo = True
-                else:
-                    send_params = {
-                        "chat_id": MOVIE_UPDATE_CHANNEL,
-                        "text": text,
-                        "reply_markup": buttons,
-                        "parse_mode": enums.ParseMode.HTML
-                    }
-                    msg = await client.send_message(**send_params)
-                    is_photo = False
-            else:
-                send_params = {
-                    "chat_id": MOVIE_UPDATE_CHANNEL,
-                    "text": text,
-                    "reply_markup": buttons,
-                    "parse_mode": enums.ParseMode.HTML
-                }
-                if movie_doc.get("poster_url") and LINK_PREVIEW:
-                    send_params["link_preview_options"] = LinkPreviewOptions(is_disabled=False, show_above_text=ABOVE_PREVIEW)
-                else:
-                    send_params["link_preview_options"] = LinkPreviewOptions(is_disabled=not LINK_PREVIEW)
-                msg = await client.send_message(**send_params)
-                is_photo = False
+            thumbnail = await _make_channel_thumbnail(
+                movie_doc.get("poster_url"),
+                base_name,
+                movie_doc.get("year"),
+                movie_doc.get("genres", "")
+            )
+            msg = await client.send_photo(
+                chat_id=MOVIE_UPDATE_CHANNEL,
+                photo=thumbnail,
+                caption=text,
+                reply_markup=buttons,
+                parse_mode=enums.ParseMode.HTML
+            )
 
             await db.movie_updates.update_one(
                 {"_id": base_name},
-                {"$set": {"message_id": msg.id, "is_photo": is_photo}}
+                {"$set": {"message_id": msg.id, "is_photo": True}}
             )
             return msg
         except FloodWait as e:
-            wait_time = e.value + 2
-            await asyncio.sleep(wait_time)
+            await asyncio.sleep(e.value + 2)
         except Exception as e:
-            logger.error(f"Failed to send movie update: {e}")
+            logger.error(f"Failed to send movie update for {base_name}: {e}", exc_info=True)
             break
     return None
+
 
 async def update_movie_message(client, base_name):
     try:
@@ -446,43 +493,30 @@ async def update_movie_message(client, base_name):
                     parse_mode=enums.ParseMode.HTML
                 )
             else:
-                await client.edit_message_text(
-                    chat_id=MOVIE_UPDATE_CHANNEL,
-                    message_id=message_id,
-                    text=text,
-                    reply_markup=buttons,
-                    parse_mode=enums.ParseMode.HTML,
-                    link_preview_options=LinkPreviewOptions(is_disabled=not LINK_PREVIEW, show_above_text=ABOVE_PREVIEW)
+                # Older announcements were text-only. Replace the old one with
+                # the new thumbnail post so the channel still has one active post.
+                await client.delete_messages(MOVIE_UPDATE_CHANNEL, message_id)
+                await db.movie_updates.update_one(
+                    {"_id": base_name},
+                    {"$set": {"message_id": None, "is_photo": False}}
                 )
+                await send_movie_update(client, base_name)
             return
         except MessageNotModified:
-            pass
+            return
         except MessageIdInvalid as e:
-            # The owner may have manually deleted the old announcement.
-            # Clear the stale ID and publish a fresh post for the re-uploaded movie.
-            logger.info("Old movie announcement %s is missing; creating a new one: %s", message_id, e)
+            logger.info("Old movie announcement %s is missing; creating a fresh post: %s", message_id, e)
             await db.movie_updates.update_one(
                 {"_id": base_name},
                 {"$set": {"message_id": None, "is_photo": False}}
             )
             await send_movie_update(client, base_name)
             return
-        except Exception:
-            try:
-                await client.delete_messages(
-                    chat_id=MOVIE_UPDATE_CHANNEL,
-                    message_ids=message_id
-                )
-                await db.movie_updates.update_one(
-                    {"_id": base_name},
-                    {"$set": {"message_id": None, "is_photo": False}}
-                )
-            except Exception as e:
-                logger.error(f"Error during message deletion/update in recovery: {e}")
-                pass
-            await send_movie_update(client, base_name)
+        except Exception as e:
+            logger.error("Could not edit movie announcement %s for %s: %s", message_id, base_name, e)
+            return
     except Exception as e:
-        logger.error(f"Failed to update movie message for {base_name}: {e}")
+        logger.error(f"Failed to update movie message for {base_name}: {e}", exc_info=True)
 
 def generate_movie_message(movie_doc, base_name):
     all_qualities = set()
