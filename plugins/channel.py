@@ -388,12 +388,18 @@ async def _make_channel_thumbnail(poster_url, title, year=None, genres=""):
                     response.raise_for_status()
                     raw = await response.read()
             with Image.open(BytesIO(raw)) as original:
-                thumb = ImageOps.fit(
-                    original.convert("RGB"),
+                # Keep the complete official artwork visible. Landscape backdrops
+                # naturally fill 16:9; portrait posters are fitted without cropping.
+                artwork = original.convert("RGB")
+                artwork.thumbnail(
                     (1280, 720),
-                    method=getattr(Image, "Resampling", Image).LANCZOS
+                    getattr(Image, "Resampling", Image).LANCZOS
                 )
-                thumb.save(output, format="JPEG", quality=90, optimize=True)
+                thumb = Image.new("RGB", (1280, 720), (12, 12, 12))
+                x = (1280 - artwork.width) // 2
+                y = (720 - artwork.height) // 2
+                thumb.paste(artwork, (x, y))
+                thumb.save(output, format="JPEG", quality=92, optimize=True)
                 output.name = "movie_thumbnail.jpg"
                 output.seek(0)
                 return output
@@ -459,7 +465,7 @@ async def send_movie_update(client, base_name):
                 )
             ]])
             thumbnail = await _make_channel_thumbnail(
-                movie_doc.get("poster_url"),
+                movie_doc.get("is_backdrop") or movie_doc.get("poster_url"),
                 base_name,
                 movie_doc.get("year"),
                 movie_doc.get("genres", "")
