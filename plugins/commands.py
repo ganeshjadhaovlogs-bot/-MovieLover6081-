@@ -309,7 +309,11 @@ async def start(client, message):
                     return
 
             except Exception as e:
-                logger.error(f"❗️ Force Sub Error:\n\n{repr(e)}")
+                logger.exception("Force-subscription check failed; blocking file delivery: %s", e)
+                await message.reply_text(
+                    "⚠️ Channel verification is temporarily unavailable. Please try again later."
+                )
+                return
 
         user_id = m.from_user.id
         if not await db.has_premium_access(user_id):
