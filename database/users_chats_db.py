@@ -81,17 +81,6 @@ class Database:
             ),
         )
     
-    async def get_language(self, user_id):
-        user = await self.col.find_one({"id": int(user_id)}, {"language": 1})
-        return user.get("language") if user else None
-
-    async def set_language(self, user_id, language):
-        await self.col.update_one(
-            {"id": int(user_id)},
-            {"$set": {"language": language}},
-            upsert=True
-        )
-
     async def add_user(self, id, name):
         user = self.new_user(id, name)
         await self.col.insert_one(user)
