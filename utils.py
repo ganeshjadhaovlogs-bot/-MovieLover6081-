@@ -69,96 +69,133 @@ class temp(object):
     FSUB_CACHE = LimitedDict(maxsize=2000)
 
 
+def _is_active_channel_member(member):
+    active_statuses = {
+        enums.ChatMemberStatus.MEMBER,
+        enums.ChatMemberStatus.ADMINISTRATOR,
+        enums.ChatMemberStatus.OWNER,
+    }
+    if member.status in active_statuses:
+        return True
+    return (
+        member.status == enums.ChatMemberStatus.RESTRICTED
+        and bool(getattr(member, "is_member", False))
+    )
+
+
+async def _has_pending_join_request(client, user_id, channel_id):
+    """Return True only when Telegram still lists this user's pending request."""
+    try:
+        user = await client.get_users(int(user_id))
+        query = user.username or user.first_name
+        if not query:
+            return False
+
+        async for request in client.get_chat_join_requests(
+            channel_id, limit=100, query=query
+        ):
+            requester = getattr(request, "user", None)
+            if requester and int(requester.id) == int(user_id):
+                return True
+    except Exception as e:
+        logger.warning(
+            "Could not verify pending join request for user %s in %s: %s",
+            user_id, channel_id, e
+        )
+    return False
+
+
+def _force_sub_error_button():
+    return InlineKeyboardButton(
+        "⚠️ Channel check unavailable",
+        callback_data="fsub_error"
+    )
+
+
 async def is_req_subscribed(client, user_id, rqfsub_channels):
     btn = []
 
     async def check_req_channel(ch_id):
         try:
-            cid = int(ch_id)
-        except Exception:
-            cid = ch_id
-        cache_key = (int(user_id), cid)
-        cached_time = temp.FSUB_CACHE.get(cache_key)
-        if cached_time and (time.time() - cached_time) < 300:
-            return None
-        if await db.has_joined_channel(user_id, ch_id):
-            temp.FSUB_CACHE[cache_key] = time.time()
-            return None
-        try:
             member = await client.get_chat_member(ch_id, user_id)
-            if member.status != enums.ChatMemberStatus.BANNED:
-                await db.add_join_req(user_id, ch_id)
-                temp.FSUB_CACHE[cache_key] = time.time()
+            if _is_active_channel_member(member):
                 return None
+            if member.status != enums.ChatMemberStatus.LEFT:
+                return [_force_sub_error_button()]
         except UserNotParticipant:
-            temp.FSUB_CACHE.pop(cache_key, None)
             pass
         except Exception as e:
-            logger.error(f"Error checking membership in {ch_id}: {e}")
+            logger.error("Request-channel membership check failed for %s: %s", ch_id, e)
+            return [_force_sub_error_button()]
+
+        # A pending request is accepted, but only while Telegram still reports it.
+        if await _has_pending_join_request(client, user_id, ch_id):
+            return None
 
         try:
-            chat = await client.get_chat(ch_id)
             if ch_id in temp.REQ_LINKS:
                 invite_link = temp.REQ_LINKS[ch_id]
             else:
                 invite = await client.create_chat_invite_link(
-                    ch_id,
-                    creates_join_request=True
+                    ch_id, creates_join_request=True
                 )
                 invite_link = invite.invite_link
                 temp.REQ_LINKS[ch_id] = invite_link
 
+            chat = await client.get_chat(ch_id)
             return [InlineKeyboardButton(f"⛔️ Join {chat.title}", url=invite_link)]
-        except ChatAdminRequired:
-            logger.warning(f"Bot not admin in {ch_id}")
         except Exception as e:
-            logger.warning(f"Invite link error for {ch_id}: {e}")
-        return None
+            logger.warning("Could not create request invite for %s: %s", ch_id, e)
+            return [_force_sub_error_button()]
 
-    tasks = [check_req_channel(ch_id) for ch_id in rqfsub_channels]
-    results = await asyncio.gather(*tasks)
-
-    for res in results:
-        if res:
-            btn.append(res)
-
+    results = await asyncio.gather(
+        *(check_req_channel(ch_id) for ch_id in rqfsub_channels)
+    )
+    for result in results:
+        if result:
+            btn.append(result)
     return btn
+
 
 async def is_subscribed(client, user_id, fsub_channels):
     btn = []
-    
+
     async def check_channel(channel_id):
         try:
-            cid = int(channel_id)
-        except Exception:
-            cid = channel_id
-        cache_key = (int(user_id), cid)
-        cached_time = temp.FSUB_CACHE.get(cache_key)
-        if cached_time and (time.time() - cached_time) < 300:
-            return None
-        try:
-            # No need to get chat object separately
-            await client.get_chat_member(channel_id, user_id)
-            temp.FSUB_CACHE[cache_key] = time.time()
+            member = await client.get_chat_member(channel_id, user_id)
+            if _is_active_channel_member(member):
+                return None
+            if member.status != enums.ChatMemberStatus.LEFT:
+                return [_force_sub_error_button()]
         except UserNotParticipant:
-            temp.FSUB_CACHE.pop(cache_key, None)
-            try:
-                chat = await client.get_chat(int(channel_id))
-                invite_link = await client.create_chat_invite_link(channel_id)
-                return InlineKeyboardButton(f"📢 Join {chat.title}", url=invite_link.invite_link)
-            except Exception as e:
-                logger.warning(f"Failed to create invite for {channel_id}: {e}")
+            pass
         except Exception as e:
-            logger.exception(f"is_subscribed error for {channel_id}: {e}")
-        return None
+            logger.error("Force-sub membership check failed for %s: %s", channel_id, e)
+            return [_force_sub_error_button()]
 
-    tasks = [check_channel(channel_id) for channel_id in fsub_channels]
-    results = await asyncio.gather(*tasks)
+        try:
+            chat = await client.get_chat(channel_id)
+            if channel_id in temp.REQ_LINKS:
+                invite_link = temp.REQ_LINKS[channel_id]
+            elif chat.username:
+                invite_link = f"https://t.me/{chat.username}"
+            else:
+                invite = await client.create_chat_invite_link(channel_id)
+                invite_link = invite.invite_link
+                temp.REQ_LINKS[channel_id] = invite_link
+            return InlineKeyboardButton(f"📢 Join {chat.title}", url=invite_link)
+        except Exception as e:
+            logger.warning("Could not create force-sub invite for %s: %s", channel_id, e)
+            return [_force_sub_error_button()]
 
-    for button in results:
-        if button:
-            btn.append([button])
-            
+    results = await asyncio.gather(
+        *(check_channel(channel_id) for channel_id in fsub_channels)
+    )
+    for result in results:
+        if isinstance(result, list):
+            btn.extend([result])
+        elif result:
+            btn.append([result])
     return btn
 
 async def is_check_admin(client, chat_id, user_id):
