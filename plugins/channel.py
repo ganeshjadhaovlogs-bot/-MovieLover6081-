@@ -317,7 +317,19 @@ async def _process_with_lock(client, filename, caption, media_info, base_name, p
             details["poster_url"] = imdb_poster_url
             logger.info("Using IMDb poster artwork for %s", base_name)
         else:
-            logger.info("IMDb poster unavailable for %s; generated 16:9 fallback will be used", base_name)
+            logger.info("IMDb poster unavailable for %s; trying TMDB artwork", base_name)
+            tmdb_details = await get_movie_detailsx(base_name) or {}
+            tmdb_poster_url = (
+                tmdb_details.get("poster_url")
+                or tmdb_details.get("backdrop_url")
+                or tmdb_details.get("poster")
+            )
+            if tmdb_poster_url:
+                details["poster_url"] = tmdb_poster_url
+                logger.info("Using TMDB poster artwork for %s", base_name)
+            else:
+                details["poster_url"] = None
+                logger.info("No IMDb or TMDB artwork for %s; generated 16:9 fallback will be used", base_name)
 
         raw_genres = details.get("genres", "N/A")
         if isinstance(raw_genres, str):
