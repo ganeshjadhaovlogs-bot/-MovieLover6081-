@@ -903,7 +903,13 @@ async def cb_handler(client: Client, query: CallbackQuery):
             btn = []
             chat = file_id.split("_")[0]
             settings = await get_settings(chat)
-            fsub_channels = list(dict.fromkeys((settings.get('fsub', []) if settings else [])+ AUTH_CHANNELS)) 
+            raw_group_fsub = settings.get('fsub', []) if settings else []
+            if not isinstance(raw_group_fsub, (list, tuple, set)):
+                raw_group_fsub = [raw_group_fsub] if raw_group_fsub else []
+            fsub_channels = list(dict.fromkeys(
+                int(ch) for ch in list(raw_group_fsub) + list(AUTH_CHANNELS or [])
+                if str(ch).lstrip('-').isdigit()
+            )) 
             if fsub_channels and AUTH_REQ_CHANNELS:
                 res1, res2 = await asyncio.gather(
                     is_subscribed(client, query.from_user.id, fsub_channels),
