@@ -3,7 +3,7 @@ import logging
 import re
 from io import BytesIO
 import aiohttp
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, ImageDraw, ImageFont
 from pyrogram import Client, filters
 from pyrogram.types import (
     InlineKeyboardMarkup,
@@ -135,10 +135,40 @@ OTT_PLATFORMS = [
 ]
 
 
-async def _prepare_16_9_photo(client: Client, source):
-    """Download a poster and center-crop it to an exact 16:9 JPEG."""
+async def _prepare_16_9_photo(client: Client, source, title="New Movie"):
+    """Prepare a consistent 16:9 image, generating a title card when artwork is missing."""
     if not source:
-        raise ValueError("No poster image is available for this movie.")
+        image = Image.new("RGB", (1280, 720), (22, 34, 52))
+        draw = ImageDraw.Draw(image)
+        for y in range(720):
+            shade = int(20 + (y / 720) * 28)
+            draw.line((0, y, 1280, y), fill=(shade, shade + 10, shade + 24))
+        draw.rounded_rectangle((54, 54, 1226, 666), radius=34, outline=(85, 164, 220), width=5)
+        try:
+            font = ImageFont.truetype("DejaVuSans-Bold.ttf", 76)
+            brand = ImageFont.truetype("DejaVuSans-Bold.ttf", 30)
+        except Exception:
+            font = brand = ImageFont.load_default()
+        words, lines, current = str(title or "New Movie").split(), [], ""
+        for word in words:
+            candidate = f"{current} {word}".strip()
+            if draw.textbbox((0, 0), candidate, font=font)[2] > 1080 and current:
+                lines.append(current)
+                current = word
+            else:
+                current = candidate
+        if current:
+            lines.append(current)
+        y = 260 - (min(len(lines), 3) - 1) * 48
+        for line in lines[:3]:
+            draw.text((90, y), line, font=font, fill=(255, 255, 255))
+            y += 100
+        draw.text((94, 620), "MOVIE LOVER 6081  •  MOVIE UPDATE", font=brand, fill=(255, 190, 90))
+        output = BytesIO()
+        image.save(output, format="JPEG", quality=90, optimize=True)
+        output.name = "movie_16x9.jpg"
+        output.seek(0)
+        return output
 
     if isinstance(source, str) and source.lower().startswith(("http://", "https://")):
         timeout = aiohttp.ClientTimeout(total=30)
@@ -634,7 +664,7 @@ async def finalize_and_post(client: Client, query: CallbackQuery, session_id: in
 
     try:
         # Channel announcements are always uploaded as exact 16:9 photos.
-        photo = await _prepare_16_9_photo(client, poster_to_use)
+        photo = await _prepare_16_9_photo(client, poster_to_use, session.get('movie_name') or session['movie_details'].get('title'))
         sent_message = await client.send_photo(
             chat_id=MOVIE_UPDATE_CHANNEL,
             photo=photo,
