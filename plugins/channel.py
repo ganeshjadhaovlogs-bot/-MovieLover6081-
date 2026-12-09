@@ -454,7 +454,8 @@ async def send_movie_update(client, base_name):
             buttons = InlineKeyboardMarkup([[
                 InlineKeyboardButton(
                     'ɢᴇᴛ ғɪʟᴇs',
-                    url=f"https://t.me/{temp.U_NAME}?start=getfile-{base_name.replace(' ', '-')}"
+                    url=f"https://t.me/{temp.U_NAME}?start=getfile-{base_name.replace(' ', '-')}",
+                    style=enums.ButtonStyle.DANGER
                 )
             ]])
             thumbnail = await _make_channel_thumbnail(
@@ -494,7 +495,8 @@ async def update_movie_message(client, base_name):
         buttons = InlineKeyboardMarkup([[
             InlineKeyboardButton(
                 'ɢᴇᴛ ғɪʟᴇs',
-                url=f"https://t.me/{temp.U_NAME}?start=getfile-{base_name.replace(' ', '-')}"
+                url=f"https://t.me/{temp.U_NAME}?start=getfile-{base_name.replace(' ', '-')}",
+                style=enums.ButtonStyle.DANGER
             )
         ]])
 
