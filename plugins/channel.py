@@ -393,6 +393,29 @@ async def _process_with_lock(client, filename, caption, media_info, base_name, p
         movie_doc["files"].append(file_data)
         schedule_update(client, base_name)
 
+async def _get_movie_backdrop(movie_doc, base_name):
+    """Resolve and cache the official landscape backdrop; never substitute a portrait poster."""
+    backdrop_url = movie_doc.get("backdrop_url") or movie_doc.get("is_backdrop")
+    if backdrop_url:
+        return backdrop_url
+
+    try:
+        details = await get_movie_detailsx(base_name) or {}
+        backdrop_url = details.get("backdrop_url")
+        if backdrop_url:
+            await db.movie_updates.update_one(
+                {"_id": base_name},
+                {"$set": {"backdrop_url": backdrop_url, "is_backdrop": backdrop_url}}
+            )
+            movie_doc["backdrop_url"] = backdrop_url
+            movie_doc["is_backdrop"] = backdrop_url
+            logger.info("Resolved and cached original landscape backdrop for %s", base_name)
+    except Exception as artwork_error:
+        logger.warning("Could not resolve landscape backdrop for %s: %s", base_name, artwork_error)
+
+    return backdrop_url
+
+
 async def _make_channel_thumbnail(poster_url, title, year=None, genres=""):
     """Return a consistent 16:9 thumbnail; create a branded fallback if no artwork exists."""
     output = BytesIO()
@@ -480,8 +503,9 @@ async def send_movie_update(client, base_name):
                     style=enums.ButtonStyle.DANGER
                 )
             ]])
+            backdrop_url = await _get_movie_backdrop(movie_doc, base_name)
             thumbnail = await _make_channel_thumbnail(
-                movie_doc.get("backdrop_url") or movie_doc.get("is_backdrop") or movie_doc.get("poster_url"),
+                backdrop_url,
                 base_name,
                 movie_doc.get("year"),
                 movie_doc.get("genres", "")
@@ -531,8 +555,9 @@ async def update_movie_message(client, base_name):
 
         try:
             if is_photo:
+                backdrop_url = await _get_movie_backdrop(movie_doc, base_name)
                 thumbnail = await _make_channel_thumbnail(
-                    movie_doc.get("backdrop_url") or movie_doc.get("is_backdrop") or movie_doc.get("poster_url"),
+                    backdrop_url,
                     base_name,
                     movie_doc.get("year"),
                     movie_doc.get("genres", "")
