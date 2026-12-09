@@ -12,7 +12,7 @@ from pyrogram import Client, filters, enums
 from info import CHANNELS, MOVIE_UPDATE_CHANNEL, LINK_PREVIEW, ABOVE_PREVIEW, BAD_WORDS, LANDSCAPE_POSTER, TMDB_POSTER
 from Script import script
 from database.ia_filterdb import save_file
-from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton, LinkPreviewOptions
+from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton, LinkPreviewOptions, InputMediaPhoto
 from utils import temp
 from pymongo.errors import PyMongoError, DuplicateKeyError
 from pyrogram.errors import MessageIdInvalid, MessageNotModified, FloodWait
@@ -485,12 +485,21 @@ async def update_movie_message(client, base_name):
 
         try:
             if is_photo:
-                await client.edit_message_caption(
+                thumbnail = await _make_channel_thumbnail(
+                    movie_doc.get("poster_url"),
+                    base_name,
+                    movie_doc.get("year"),
+                    movie_doc.get("genres", "")
+                )
+                await client.edit_message_media(
                     chat_id=MOVIE_UPDATE_CHANNEL,
                     message_id=message_id,
-                    caption=text,
-                    reply_markup=buttons,
-                    parse_mode=enums.ParseMode.HTML
+                    media=InputMediaPhoto(
+                        media=thumbnail,
+                        caption=text,
+                        parse_mode=enums.ParseMode.HTML
+                    ),
+                    reply_markup=buttons
                 )
             else:
                 # Older announcements were text-only. Replace the old one with
