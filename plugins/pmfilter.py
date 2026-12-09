@@ -1251,11 +1251,26 @@ async def cb_handler(client: Client, query: CallbackQuery):
         await dreamcinezone.delete()
 
     elif query.data == "start":
-        # Rebuild the home screen from the language saved for this user.
-        # This also covers every Back button that routes to callback_data="start".
-        from plugins.commands import _language_home_content
-        language = await db.get_language(query.from_user.id) or "en"
-        home_text, reply_markup = _language_home_content(query.from_user, language)
+        buttons = [[
+                    InlineKeyboardButton('✧ Aᴅᴅ Mᴇ Tᴏ Yᴏᴜʀ Gʀᴏᴜᴘ ✧', url=f'http://telegram.me/{temp.U_NAME}?startgroup=true')
+                ],[
+                    InlineKeyboardButton('✧ Hᴇʟᴘ ✧', callback_data='help'),
+                    InlineKeyboardButton('✧ Aʙᴏᴜᴛ ✧', callback_data='about')
+                ],[
+                    InlineKeyboardButton('✧ Tᴏᴘ Sᴇᴀʀᴄʜɪɴɢ ✧', callback_data="topsearch"),
+                     InlineKeyboardButton('✧ Uᴘɢʀᴀᴅᴇ ✧', callback_data="premium_info"),
+                ]]
+        reply_markup = InlineKeyboardMarkup(buttons)
+        current_time = datetime.now(TZ)
+        curr_time = current_time.hour
+        if curr_time < 12:
+            gtxt = "ɢᴏᴏᴅ ᴍᴏʀɴɪɴɢ 🌞"
+        elif curr_time < 17:
+            gtxt = "ɢᴏᴏᴅ ᴀғᴛᴇʀɴᴏᴏɴ 🌓"
+        elif curr_time < 21:
+            gtxt = "ɢᴏᴏᴅ ᴇᴠᴇɴɪɴɢ 🌘"
+        else:
+            gtxt = "ɢᴏᴏᴅ ɴɪɢʜᴛ 🌑"
         try:
             if len(PICS) == 1:
                 PIC = PICS[0]
@@ -1267,22 +1282,15 @@ async def cb_handler(client: Client, query: CallbackQuery):
             await client.edit_message_media(
                 query.message.chat.id,
                 query.message.id,
-                InputMediaPhoto(PIC, caption=home_text, parse_mode=enums.ParseMode.HTML)
+                InputMediaPhoto(PIC)
             )
-            await query.message.edit_reply_markup(reply_markup=reply_markup)
         except Exception:
-            try:
-                await query.message.edit_text(
-                    text=home_text,
-                    reply_markup=reply_markup,
-                    parse_mode=enums.ParseMode.HTML
-                )
-            except Exception:
-                await query.message.reply_text(
-                    text=home_text,
-                    reply_markup=reply_markup,
-                    parse_mode=enums.ParseMode.HTML
-                )
+            pass
+        await query.message.edit_text(
+            text=script.START_TXT.format(query.from_user.mention, gtxt, temp.U_NAME, temp.B_NAME),
+            reply_markup=reply_markup,
+            parse_mode=enums.ParseMode.HTML
+        )
         await query.answer(MSG_ALRT)
 
     elif query.data == "donation":
@@ -1308,10 +1316,8 @@ async def cb_handler(client: Client, query: CallbackQuery):
         )
 
     elif query.data == "help":
-        from plugins.commands import _language_button
-        lang = await db.get_language(query.from_user.id) or "en"
         buttons = [[
-            InlineKeyboardButton(_language_button(lang, "home"), callback_data='start')
+            InlineKeyboardButton('⇋ ʙᴀᴄᴋ ᴛᴏ ʜᴏᴍᴇ ⇋', callback_data='start')
         ]]
         reply_markup = InlineKeyboardMarkup(buttons)
         await query.message.edit_text(
@@ -1321,15 +1327,13 @@ async def cb_handler(client: Client, query: CallbackQuery):
         )
 
     elif query.data == "about":
-        from plugins.commands import _language_button
-        lang = await db.get_language(query.from_user.id) or "en"
         buttons = [[
             InlineKeyboardButton('‼️ ᴅɪꜱᴄʟᴀɪᴍᴇʀ ‼️', callback_data='disclaimer'),
             InlineKeyboardButton ('🪔 sᴏᴜʀᴄᴇ', callback_data='source'),
         ],[
             InlineKeyboardButton('ᴅᴏɴᴀᴛɪᴏɴ 💰', callback_data='donation'),
         ],[
-            InlineKeyboardButton(_language_button(lang, "home"), callback_data='start')
+            InlineKeyboardButton('⇋ ʙᴀᴄᴋ ᴛᴏ ʜᴏᴍᴇ ⇋', callback_data='start')
         ]]
         reply_markup = InlineKeyboardMarkup(buttons)
         await query.message.edit_text(
@@ -1340,8 +1344,6 @@ async def cb_handler(client: Client, query: CallbackQuery):
         )
 
     elif query.data == "give_trial":
-        from plugins.commands import _language_button
-        lang = await db.get_language(query.from_user.id) or "en"
         try:
             user_id = query.from_user.id
             has_free_trial = await db.check_trial_status(user_id)
@@ -1402,16 +1404,14 @@ async def cb_handler(client: Client, query: CallbackQuery):
             )
 
     elif query.data == "premium_info":
-        from plugins.commands import _language_button
-        lang = await db.get_language(query.from_user.id) or "en"
         try:
             btn = [[
-                InlineKeyboardButton(_language_button(lang, "buy"), callback_data='buy_info'),
+                InlineKeyboardButton('• ʙᴜʏ ᴘʀᴇᴍɪᴜᴍ •', callback_data='buy_info'),
             ],[
-                InlineKeyboardButton(_language_button(lang, "refer"), callback_data='reffff'),
-                InlineKeyboardButton(_language_button(lang, "trial"), callback_data='give_trial')
+                InlineKeyboardButton('• ʀᴇꜰᴇʀ ꜰʀɪᴇɴᴅꜱ', callback_data='reffff'),
+                InlineKeyboardButton('ꜰʀᴇᴇ ᴛʀɪᴀʟ •', callback_data='give_trial')
             ],[
-                InlineKeyboardButton(_language_button(lang, "home"), callback_data='start')
+                InlineKeyboardButton('⇋ ʙᴀᴄᴋ ᴛᴏ ʜᴏᴍᴇ ⇋', callback_data='start')
             ]]
             reply_markup = InlineKeyboardMarkup(btn)
             await client.edit_message_media(
@@ -1425,14 +1425,12 @@ async def cb_handler(client: Client, query: CallbackQuery):
 
 
     elif query.data == "buy_info":
-        from plugins.commands import _language_button
-        lang = await db.get_language(query.from_user.id) or "en"
         try:
             btn = [[
-                InlineKeyboardButton(_language_button(lang, "star"), callback_data='star_info'),
-                InlineKeyboardButton(_language_button(lang, "upi"), callback_data='upi_info')
+                InlineKeyboardButton('ꜱᴛᴀʀ', callback_data='star_info'),
+                InlineKeyboardButton('ᴜᴘɪ', callback_data='upi_info')
             ],[
-                InlineKeyboardButton(_language_button(lang, "premium"), callback_data='premium_info')
+                InlineKeyboardButton('⇋ ʙᴀᴄᴋ ᴛᴏ ᴘʀᴇᴍɪᴜᴍ ⇋', callback_data='premium_info')
             ]]
             reply_markup = InlineKeyboardMarkup(btn)
             await client.edit_message_media(
@@ -1445,11 +1443,9 @@ async def cb_handler(client: Client, query: CallbackQuery):
             logger.exception("Exception in 'buy_info' callback")
 
     elif query.data == "upi_info":
-        from plugins.commands import _language_button
-        lang = await db.get_language(query.from_user.id) or "en"
         try:
             btn = [[
-                InlineKeyboardButton(_language_button(lang, "screenshot"), url=OWNER_LNK),
+                InlineKeyboardButton('• ꜱᴇɴᴅ  ᴘᴀʏᴍᴇɴᴛ ꜱᴄʀᴇᴇɴꜱʜᴏᴛ •', url=OWNER_LNK),
             ],[
                 InlineKeyboardButton('⇍ ʙᴀᴄᴋ ⇏', callback_data='buy_info')
             ]]
@@ -1464,15 +1460,13 @@ async def cb_handler(client: Client, query: CallbackQuery):
             logger.exception("Exception in 'upi_info' callback")
 
     elif query.data == "star_info":
-        from plugins.commands import _language_button
-        lang = await db.get_language(query.from_user.id) or "en"
         try:
             btn = [
                 InlineKeyboardButton(f"{stars}⭐", callback_data=f"buy_{stars}")
                 for stars, days in STAR_PREMIUM_PLANS.items()
             ]
             buttons = [btn[i:i + 2] for i in range(0, len(btn), 2)]
-            buttons.append([InlineKeyboardButton(_language_button(lang, "back"), callback_data="buy_info")])
+            buttons.append([InlineKeyboardButton("⋞ ʙᴀᴄᴋ", callback_data="buy_info")])
             reply_markup = InlineKeyboardMarkup(buttons)
             await client.edit_message_media(
                 chat_id=query.message.chat.id,
