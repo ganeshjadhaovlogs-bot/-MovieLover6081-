@@ -993,8 +993,39 @@ async def cb_handler(client: Client, query: CallbackQuery):
                                 )
                             await posts_collection.delete_one({"_id": post["_id"]})
 
+                    # Automatic channel announcements are tracked separately by channel.py.
+                    # Remove their post and metadata too, so a later re-upload starts cleanly.
+                    movie_updates = db.db.movie_updates
+                    update_docs = await movie_updates.find({}).to_list(length=1000)
+                    keyword_tokens = keyword_key.split()
+                    for movie_doc in update_docs:
+                        movie_key = re.sub(
+                            r"[^a-z0-9]+", " ", str(movie_doc.get("_id", "")).lower()
+                        ).strip()
+                        matches_movie = bool(keyword_tokens) and (
+                            keyword_key in movie_key or
+                            all(token in movie_key.split() for token in keyword_tokens)
+                        )
+                        if not matches_movie:
+                            continue
+
+                        message_id = movie_doc.get("message_id")
+                        if message_id:
+                            try:
+                                await client.delete_messages(
+                                    MOVIE_UPDATE_CHANNEL, int(message_id)
+                                )
+                                deleted_posts += 1
+                            except Exception as delete_error:
+                                # The owner may already have removed this announcement.
+                                logger.info(
+                                    "Movie announcement %s was already unavailable or could not be deleted: %s",
+                                    message_id, delete_error
+                                )
+                        await movie_updates.delete_one({"_id": movie_doc["_id"]})
+
                     # Bot API clients cannot read channel history (messages.GetHistory).
-                    # Announcements are deleted only through message IDs saved when posted.
+                    # Only tracked announcement IDs are used; channel history is never scanned.
                 await query.message.edit_text(
                     f"<b>Deletion completed!\n\n"
                     f"Successfully deleted {deleted} files from the database "
