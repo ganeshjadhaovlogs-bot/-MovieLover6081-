@@ -275,7 +275,6 @@ async def start(client, message):
 
         file_details_task = asyncio.create_task(get_file_details(decoded_file_id))
         try:
-        try:
             btn = []
             chat = grp_id
             settings      = await get_settings(chat)
