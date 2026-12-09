@@ -4,7 +4,7 @@ import asyncio
 from io import BytesIO
 from datetime import datetime
 import aiohttp
-from PIL import Image, ImageOps, ImageDraw, ImageFont
+from PIL import Image
 from collections import defaultdict
 from plugins.Dreamxfutures.Imdbposter import get_movie_detailsx, fetch_image, get_movie_details
 from database.users_chats_db import db
@@ -531,7 +531,7 @@ async def update_movie_message(client, base_name):
 
         try:
             if is_photo:
-                backdrop_url = await _get_movie_backdrop(movie_doc, base_name)
+                artwork_url = await _get_movie_artwork(movie_doc, base_name)
                 thumbnail = await _make_channel_thumbnail(
                     artwork_url,
                     base_name,
