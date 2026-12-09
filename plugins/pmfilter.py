@@ -1251,26 +1251,11 @@ async def cb_handler(client: Client, query: CallbackQuery):
         await dreamcinezone.delete()
 
     elif query.data == "start":
-        buttons = [[
-                    InlineKeyboardButton('✧ Aᴅᴅ Mᴇ Tᴏ Yᴏᴜʀ Gʀᴏᴜᴘ ✧', url=f'http://telegram.me/{temp.U_NAME}?startgroup=true')
-                ],[
-                    InlineKeyboardButton('✧ Hᴇʟᴘ ✧', callback_data='help'),
-                    InlineKeyboardButton('✧ Aʙᴏᴜᴛ ✧', callback_data='about')
-                ],[
-                    InlineKeyboardButton('✧ Tᴏᴘ Sᴇᴀʀᴄʜɪɴɢ ✧', callback_data="topsearch"),
-                     InlineKeyboardButton('✧ Uᴘɢʀᴀᴅᴇ ✧', callback_data="premium_info"),
-                ]]
-        reply_markup = InlineKeyboardMarkup(buttons)
-        current_time = datetime.now(TZ)
-        curr_time = current_time.hour
-        if curr_time < 12:
-            gtxt = "ɢᴏᴏᴅ ᴍᴏʀɴɪɴɢ 🌞"
-        elif curr_time < 17:
-            gtxt = "ɢᴏᴏᴅ ᴀғᴛᴇʀɴᴏᴏɴ 🌓"
-        elif curr_time < 21:
-            gtxt = "ɢᴏᴏᴅ ᴇᴠᴇɴɪɴɢ 🌘"
-        else:
-            gtxt = "ɢᴏᴏᴅ ɴɪɢʜᴛ 🌑"
+        # Rebuild the home screen from the language saved for this user.
+        # This also covers every Back button that routes to callback_data="start".
+        from plugins.commands import _language_home_content
+        language = await db.get_language(query.from_user.id) or "en"
+        home_text, reply_markup = _language_home_content(query.from_user, language)
         try:
             if len(PICS) == 1:
                 PIC = PICS[0]
@@ -1282,15 +1267,22 @@ async def cb_handler(client: Client, query: CallbackQuery):
             await client.edit_message_media(
                 query.message.chat.id,
                 query.message.id,
-                InputMediaPhoto(PIC)
+                InputMediaPhoto(PIC, caption=home_text, parse_mode=enums.ParseMode.HTML)
             )
+            await query.message.edit_reply_markup(reply_markup=reply_markup)
         except Exception:
-            pass
-        await query.message.edit_text(
-            text=script.START_TXT.format(query.from_user.mention, gtxt, temp.U_NAME, temp.B_NAME),
-            reply_markup=reply_markup,
-            parse_mode=enums.ParseMode.HTML
-        )
+            try:
+                await query.message.edit_text(
+                    text=home_text,
+                    reply_markup=reply_markup,
+                    parse_mode=enums.ParseMode.HTML
+                )
+            except Exception:
+                await query.message.reply_text(
+                    text=home_text,
+                    reply_markup=reply_markup,
+                    parse_mode=enums.ParseMode.HTML
+                )
         await query.answer(MSG_ALRT)
 
     elif query.data == "donation":
