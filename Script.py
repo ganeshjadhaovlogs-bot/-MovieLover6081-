@@ -270,13 +270,13 @@ Mᴇꜱꜱᴀɢᴇ : <b>{}</b>"""
 <b><a href={poster_url}>📥</a><a href={imdb_url}>New {tag} Added</a></b>
 
 ✨ ᴛɪᴛʟᴇ : <code>{filename} {year}</code>
-
+─┉─•✧•─┉─
 <blockquote>🎭 ɢᴇɴʀᴇs : <b>{genres}</b>
 📺 ᴏᴛᴛ        : <b>{ott}</b>
 🎞️ ǫᴜᴀʟɪᴛʏ : <b>{quality}</b>
 🎧 ᴀᴜᴅɪᴏ    : <b>{language}</b>
 🔥 ʀᴀᴛɪɴɢ   : <b>{rating}</b>
-{episodes}</blockquote>
+{episodes}</blockquote>─┉─•✧•─┉─
 
 🔍 <b>Sᴇᴀʀᴄʜ →</b> {search_link}
 """
