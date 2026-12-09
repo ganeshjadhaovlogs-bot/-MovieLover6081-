@@ -1,6 +1,9 @@
 import asyncio
 import logging
 import re
+from io import BytesIO
+import aiohttp
+from PIL import Image, ImageOps
 from pyrogram import Client, filters
 from pyrogram.types import (
     InlineKeyboardMarkup,
@@ -12,6 +15,7 @@ from pyrogram.types import (
 from pyrogram.errors import MessageNotModified, MessageTooLong
 from plugins.Dreamxfutures.Imdbposter import get_movie_detailsx
 from info import ADMINS, MOVIE_UPDATE_CHANNEL, ABOVE_PREVIEW
+from database.config_db import mdb
 from utils import temp
 
 #code is created by @bharath_boy for public use so atleast don't remove credits
@@ -129,6 +133,36 @@ OTT_PLATFORMS = [
     "Peacock",
     "YouTube Premium"
 ]
+
+
+async def _prepare_16_9_photo(client: Client, source):
+    """Download a poster and center-crop it to an exact 16:9 JPEG."""
+    if not source:
+        raise ValueError("No poster image is available for this movie.")
+
+    if isinstance(source, str) and source.lower().startswith(("http://", "https://")):
+        timeout = aiohttp.ClientTimeout(total=30)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            async with session.get(source) as response:
+                response.raise_for_status()
+                image_bytes = await response.read()
+    else:
+        downloaded = await client.download_media(source, in_memory=True)
+        if downloaded is None:
+            raise ValueError("Could not download the selected poster.")
+        image_bytes = downloaded.getvalue() if hasattr(downloaded, "getvalue") else downloaded.read()
+
+    with Image.open(BytesIO(image_bytes)) as original:
+        image = ImageOps.fit(
+            original.convert("RGB"),
+            (1280, 720),
+            method=Image.Resampling.LANCZOS
+        )
+        output = BytesIO()
+        image.save(output, format="JPEG", quality=92, optimize=True)
+        output.name = "movie_16x9.jpg"
+        output.seek(0)
+        return output
 
 
 @Client.on_message(filters.command("post") & filters.user(ADMINS), group=-4)
@@ -598,23 +632,31 @@ async def finalize_and_post(client: Client, query: CallbackQuery, session_id: in
             f"Failed to fetch movie details for '{session['movie_name']}' during finalization.")
         return await status_msg.edit("Could not fetch movie details to post. Aborting.")
 
-    mode = "Photo" if session["photo_mode"] and poster_to_use else "Text"
     try:
-        if mode == "Photo":
-            await client.send_photo(
-                chat_id=MOVIE_UPDATE_CHANNEL, photo=poster_to_use,
-                caption=final_caption, reply_markup=final_keyboard
-            )
-        else:
-            text_content = f"<a href='{poster_to_use}'>&#8205;</a>{final_caption}" if poster_to_use else final_caption
-            await client.send_message(
-                chat_id=MOVIE_UPDATE_CHANNEL, text=text_content,
-                reply_markup=final_keyboard, link_preview_options=LinkPreviewOptions(is_disabled=False, show_above_text=ABOVE_PREVIEW)
-            )
+        # Channel announcements are always uploaded as exact 16:9 photos.
+        photo = await _prepare_16_9_photo(client, poster_to_use)
+        sent_message = await client.send_photo(
+            chat_id=MOVIE_UPDATE_CHANNEL,
+            photo=photo,
+            caption=final_caption,
+            reply_markup=final_keyboard
+        )
 
-        await status_msg.edit("✅ Post has been sent to the update channel.")
+        movie_key = re.sub(
+            r"[^a-z0-9]+", " ", str(session.get("movie_name") or
+            session["movie_details"].get("title") or "").lower()
+        ).strip()
+        if movie_key:
+            await mdb.db.movie_channel_posts.insert_one({
+                "movie_key": movie_key,
+                "movie_name": session.get("movie_name") or session["movie_details"].get("title"),
+                "chat_id": MOVIE_UPDATE_CHANNEL,
+                "message_id": sent_message.id
+            })
+
+        await status_msg.edit("✅ Post has been sent to the update channel (16:9).")
         logger.info(
-            f"Successfully posted '{session['movie_name']}' to the update channel.")
+            f"Successfully posted '{session['movie_name']}' to the update channel in 16:9.")
 
     except MessageTooLong:
         error_text = "<b>Post Failed</b>\n\nThe final caption is too long for a Telegram message (limit is 4096 characters). Please shorten the plot or other text and try again."
