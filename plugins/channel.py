@@ -393,7 +393,7 @@ async def _make_channel_thumbnail(poster_url, title, year=None, genres=""):
     except Exception:
         title_font = detail_font = brand_font = ImageFont.load_default()
 
-    clean_title = re.sub(r"\\s+", " ", str(title or "New Movie")).strip()
+    clean_title = re.sub(r"\s+", " ", str(title or "New Movie")).strip()
     words, lines, current = clean_title.split(), [], ""
     for word in words:
         candidate = f"{current} {word}".strip()
