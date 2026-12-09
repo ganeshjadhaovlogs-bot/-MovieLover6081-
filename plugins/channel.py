@@ -393,99 +393,64 @@ async def _process_with_lock(client, filename, caption, media_info, base_name, p
         movie_doc["files"].append(file_data)
         schedule_update(client, base_name)
 
-async def _get_movie_backdrop(movie_doc, base_name):
-    """Resolve and cache the official landscape backdrop; never substitute a portrait poster."""
-    backdrop_url = movie_doc.get("backdrop_url") or movie_doc.get("is_backdrop")
-    if backdrop_url:
-        return backdrop_url
+async def _get_movie_artwork(movie_doc, base_name):
+    """Prefer IMDb artwork, then find an official online TMDB image. Never create artwork."""
+    imdb_url = movie_doc.get("imdb_poster_url") or movie_doc.get("poster_url")
+    if not imdb_url:
+        try:
+            imdb_details = await get_movie_details(base_name) or {}
+            imdb_url = imdb_details.get("poster_url") or imdb_details.get("poster")
+            if imdb_url:
+                await db.movie_updates.update_one(
+                    {"_id": base_name},
+                    {"$set": {"imdb_poster_url": imdb_url, "poster_url": imdb_url}}
+                )
+                movie_doc["imdb_poster_url"] = imdb_url
+                movie_doc["poster_url"] = imdb_url
+        except Exception as artwork_error:
+            logger.warning("IMDb artwork lookup failed for %s: %s", base_name, artwork_error)
+
+    if imdb_url:
+        logger.info("Using IMDb artwork first for %s", base_name)
+        return imdb_url
 
     try:
-        details = await get_movie_detailsx(base_name) or {}
-        backdrop_url = details.get("backdrop_url")
-        if backdrop_url:
+        tmdb_details = await get_movie_detailsx(base_name) or {}
+        online_url = tmdb_details.get("backdrop_url") or tmdb_details.get("poster_url")
+        if online_url:
             await db.movie_updates.update_one(
                 {"_id": base_name},
-                {"$set": {"backdrop_url": backdrop_url, "is_backdrop": backdrop_url}}
+                {"$set": {"backdrop_url": online_url, "is_backdrop": online_url}}
             )
-            movie_doc["backdrop_url"] = backdrop_url
-            movie_doc["is_backdrop"] = backdrop_url
-            logger.info("Resolved and cached original landscape backdrop for %s", base_name)
+            movie_doc["backdrop_url"] = online_url
+            logger.info("Using online TMDB artwork because IMDb artwork is unavailable for %s", base_name)
+            return online_url
     except Exception as artwork_error:
-        logger.warning("Could not resolve landscape backdrop for %s: %s", base_name, artwork_error)
+        logger.warning("Online artwork lookup failed for %s: %s", base_name, artwork_error)
 
-    return backdrop_url
+    logger.warning("No IMDb or online artwork found for %s; no thumbnail will be generated", base_name)
+    return None
 
 
-async def _make_channel_thumbnail(poster_url, title, year=None, genres=""):
-    """Return a consistent 16:9 thumbnail; create a branded fallback if no artwork exists."""
-    output = BytesIO()
-    if poster_url:
-        try:
-            timeout = aiohttp.ClientTimeout(total=25)
-            async with aiohttp.ClientSession(timeout=timeout) as session:
-                async with session.get(poster_url) as response:
-                    response.raise_for_status()
-                    raw = await response.read()
-            with Image.open(BytesIO(raw)) as original:
-                # Keep the complete official artwork visible. Landscape backdrops
-                # naturally fill 16:9; portrait posters are fitted without cropping.
-                artwork = original.convert("RGB")
-                artwork.thumbnail(
-                    (1280, 720),
-                    getattr(Image, "Resampling", Image).LANCZOS
-                )
-                thumb = Image.new("RGB", (1280, 720), (12, 12, 12))
-                x = (1280 - artwork.width) // 2
-                y = (720 - artwork.height) // 2
-                thumb.paste(artwork, (x, y))
-                thumb.save(output, format="JPEG", quality=92, optimize=True)
-                output.name = "movie_thumbnail.jpg"
-                output.seek(0)
-                return output
-        except Exception as e:
-            logger.warning("Could not load poster for %s; generating fallback thumbnail: %s", title, e)
-
-    # Artwork fallback: a clean, readable 16:9 title card instead of a text-only post.
-    width, height = 1280, 720
-    thumb = Image.new("RGB", (width, height), (20, 31, 48))
-    draw = ImageDraw.Draw(thumb)
-    for y in range(height):
-        shade = int(18 + (y / height) * 24)
-        draw.line((0, y, width, y), fill=(shade, shade + 10, shade + 25))
-    draw.rounded_rectangle((54, 54, width - 54, height - 54), radius=34, outline=(85, 164, 220), width=5)
+async def _make_channel_thumbnail(image_url, title=None, year=None, genres=""):
+    """Download and pass through real artwork only; never generate or pad a thumbnail."""
+    if not image_url:
+        return None
     try:
-        title_font = ImageFont.truetype("DejaVuSans-Bold.ttf", 76)
-        detail_font = ImageFont.truetype("DejaVuSans.ttf", 34)
-        brand_font = ImageFont.truetype("DejaVuSans-Bold.ttf", 28)
-    except Exception:
-        title_font = detail_font = brand_font = ImageFont.load_default()
-
-    clean_title = re.sub(r"\s+", " ", str(title or "New Movie")).strip()
-    words, lines, current = clean_title.split(), [], ""
-    for word in words:
-        candidate = f"{current} {word}".strip()
-        if draw.textbbox((0, 0), candidate, font=title_font)[2] > width - 180 and current:
-            lines.append(current)
-            current = word
-        else:
-            current = candidate
-    if current:
-        lines.append(current)
-    lines = lines[:3]
-    line_height = 100
-    y = 230 - (len(lines) - 1) * 48
-    for line in lines:
-        draw.text((90, y), line, font=title_font, fill=(255, 255, 255), stroke_width=1, stroke_fill=(10, 15, 24))
-        y += line_height
-    details = "  •  ".join(x for x in [str(year or "").strip(), str(genres or "").strip()] if x and x.lower() != "n/a")
-    if details:
-        draw.text((94, min(y + 18, 590)), details[:72], font=detail_font, fill=(176, 211, 238))
-    draw.text((94, 620), "MOVIE LOVER 6081  •  NEW UPDATE", font=brand_font, fill=(255, 190, 90))
-    thumb.save(output, format="JPEG", quality=90, optimize=True)
-    output.name = "movie_thumbnail.jpg"
-    output.seek(0)
-    return output
-
+        timeout = aiohttp.ClientTimeout(total=25)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            async with session.get(image_url) as response:
+                response.raise_for_status()
+                raw = await response.read()
+        with Image.open(BytesIO(raw)) as original:
+            original.verify()
+        image_file = BytesIO(raw)
+        image_file.name = "official_movie_artwork.jpg"
+        image_file.seek(0)
+        return image_file
+    except Exception as e:
+        logger.warning("Could not download official artwork for %s: %s", title, e)
+        return None
 
 async def send_movie_update(client, base_name):
     max_retries = 3
@@ -503,24 +468,35 @@ async def send_movie_update(client, base_name):
                     style=enums.ButtonStyle.DANGER
                 )
             ]])
-            backdrop_url = await _get_movie_backdrop(movie_doc, base_name)
+            artwork_url = await _get_movie_artwork(movie_doc, base_name)
             thumbnail = await _make_channel_thumbnail(
-                backdrop_url,
+                artwork_url,
                 base_name,
                 movie_doc.get("year"),
                 movie_doc.get("genres", "")
             )
-            msg = await client.send_photo(
-                chat_id=MOVIE_UPDATE_CHANNEL,
-                photo=thumbnail,
-                caption=text,
-                reply_markup=buttons,
-                parse_mode=enums.ParseMode.HTML
-            )
+            if thumbnail:
+                msg = await client.send_photo(
+                    chat_id=MOVIE_UPDATE_CHANNEL,
+                    photo=thumbnail,
+                    caption=text,
+                    reply_markup=buttons,
+                    parse_mode=enums.ParseMode.HTML
+                )
+                is_photo = True
+            else:
+                msg = await client.send_message(
+                    chat_id=MOVIE_UPDATE_CHANNEL,
+                    text=text,
+                    reply_markup=buttons,
+                    parse_mode=enums.ParseMode.HTML,
+                    disable_web_page_preview=True
+                )
+                is_photo = False
 
             await db.movie_updates.update_one(
                 {"_id": base_name},
-                {"$set": {"message_id": msg.id, "is_photo": True}}
+                {"$set": {"message_id": msg.id, "is_photo": is_photo}}
             )
             return msg
         except FloodWait as e:
@@ -557,21 +533,35 @@ async def update_movie_message(client, base_name):
             if is_photo:
                 backdrop_url = await _get_movie_backdrop(movie_doc, base_name)
                 thumbnail = await _make_channel_thumbnail(
-                    backdrop_url,
+                    artwork_url,
                     base_name,
                     movie_doc.get("year"),
                     movie_doc.get("genres", "")
                 )
-                await client.edit_message_media(
-                    chat_id=MOVIE_UPDATE_CHANNEL,
-                    message_id=message_id,
-                    media=InputMediaPhoto(
-                        media=thumbnail,
-                        caption=text,
-                        parse_mode=enums.ParseMode.HTML
-                    ),
-                    reply_markup=buttons
-                )
+                if thumbnail:
+                    await client.edit_message_media(
+                        chat_id=MOVIE_UPDATE_CHANNEL,
+                        message_id=message_id,
+                        media=InputMediaPhoto(
+                            media=thumbnail,
+                            caption=text,
+                            parse_mode=enums.ParseMode.HTML
+                        ),
+                        reply_markup=buttons
+                    )
+                else:
+                    await client.delete_messages(MOVIE_UPDATE_CHANNEL, message_id)
+                    msg = await client.send_message(
+                        chat_id=MOVIE_UPDATE_CHANNEL,
+                        text=text,
+                        reply_markup=buttons,
+                        parse_mode=enums.ParseMode.HTML,
+                        disable_web_page_preview=True
+                    )
+                    await db.movie_updates.update_one(
+                        {"_id": base_name},
+                        {"$set": {"message_id": msg.id, "is_photo": False}}
+                    )
             else:
                 # Older announcements were text-only. Replace the old one with
                 # the new thumbnail post so the channel still has one active post.
