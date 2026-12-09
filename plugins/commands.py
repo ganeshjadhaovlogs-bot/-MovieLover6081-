@@ -516,8 +516,18 @@ async def start(client, message):
     except MediaEmpty:
         return await message.reply('<b>⚠️ ꜰɪʟᴇ ɪꜱ ᴄᴜʀʀᴇɴᴛʟʏ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ. ᴘʟᴇᴀꜱᴇ ᴛʀʏ ᴀɢᴀɪɴ ʟᴀᴛᴇʀ!</b>')
     except Exception as e:
-        logger.exception(f"Error In /start command - {e}")
-        pass
+        logger.exception("Error In /start command: %s", e)
+        # Never leave /start silent: if language/database/photo handling fails,
+        # send a plain-text fallback so the user can still reach the bot.
+        try:
+            await message.reply_text(
+                "<b>Welcome! 👋</b>\n\n"
+                "The start menu could not be loaded completely. Please try /start again "
+                "or use /language to choose your language.",
+                parse_mode=enums.ParseMode.HTML
+            )
+        except Exception:
+            logger.exception("Could not send /start fallback reply")
 
 async def stream_buttons(user_id: int, file_id: str):
     if STREAM_MODE and not PREMIUM_STREAM_MODE:
