@@ -156,7 +156,7 @@ async def _prepare_16_9_photo(client: Client, source):
         image = ImageOps.fit(
             original.convert("RGB"),
             (1280, 720),
-            method=Image.Resampling.LANCZOS
+            method=getattr(Image, "Resampling", Image).LANCZOS
         )
         output = BytesIO()
         image.save(output, format="JPEG", quality=92, optimize=True)
