@@ -481,7 +481,7 @@ async def send_movie_update(client, base_name):
                 )
             ]])
             thumbnail = await _make_channel_thumbnail(
-                movie_doc.get("backdrop_url") or movie_doc.get("is_backdrop"),
+                movie_doc.get("backdrop_url") or movie_doc.get("is_backdrop") or movie_doc.get("poster_url"),
                 base_name,
                 movie_doc.get("year"),
                 movie_doc.get("genres", "")
@@ -532,7 +532,7 @@ async def update_movie_message(client, base_name):
         try:
             if is_photo:
                 thumbnail = await _make_channel_thumbnail(
-                    movie_doc.get("backdrop_url") or movie_doc.get("is_backdrop"),
+                    movie_doc.get("backdrop_url") or movie_doc.get("is_backdrop") or movie_doc.get("poster_url"),
                     base_name,
                     movie_doc.get("year"),
                     movie_doc.get("genres", "")
