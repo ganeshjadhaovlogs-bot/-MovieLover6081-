@@ -840,6 +840,13 @@ async def cb_handler(client: Client, query: CallbackQuery):
         await client.create_chat_invite_link(int(REQST_CHANNEL))
     except Exception:
         pass
+    if query.data == "fsub_error":
+        await query.answer(
+            "Channel verification is unavailable. Please contact the bot administrator.",
+            show_alert=True
+        )
+        return
+
     if query.data == "close_data":
         try:
             user = query.message.reply_to_message.from_user.id
