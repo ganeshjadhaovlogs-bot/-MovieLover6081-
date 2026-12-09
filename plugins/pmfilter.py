@@ -12,7 +12,7 @@ from pyrogram.types import LinkPreviewOptions, InlineKeyboardMarkup, InlineKeybo
 from info import (
     ADMINS, AUTH_CHANNELS, AUTH_REQ_CHANNELS, BIN_CHANNEL, DELETE_TIME,
     EMOJI_MODE, GRP_LNK, LANDSCAPE_POSTER, LANGUAGES, LOG_CHANNEL, MAX_B_TN, MSG_ALRT,
-    MULTIPLE_DB, NO_RESULTS_MSG, OWNER_LNK, OWNER_UPI_ID, PICS, PICS_URL, QR_CODE, QUALITIES,
+    MULTIPLE_DB, MOVIE_UPDATE_CHANNEL, NO_RESULTS_MSG, OWNER_LNK, OWNER_UPI_ID, PICS, PICS_URL, QR_CODE, QUALITIES,
     REACTIONS, REQST_CHANNEL, SEASONS, STAR_PREMIUM_PLANS, SUBSCRIPTION, SUPPORT_CHAT_ID,
     TMDB_ON_SEARCH, TMDB_POSTER, ULTRA_FAST_MODE, UPDATE_CHNL_LNK, URL,
     TZ
@@ -932,34 +932,71 @@ async def cb_handler(client: Client, query: CallbackQuery):
 
     elif query.data.startswith("killfilesdq"):
         ident, keyword = query.data.split("#", 1)
-        await query.message.edit_text(f"<b>Fetching Files for your query {keyword} on DB... Please wait...</b>")
-        files, total = await get_bad_files(keyword)
-        await query.message.edit_text("<b>ꜰɪʟᴇ ᴅᴇʟᴇᴛɪᴏɴ ᴘʀᴏᴄᴇꜱꜱ ᴡɪʟʟ ꜱᴛᴀʀᴛ ɪɴ 5 ꜱᴇᴄᴏɴᴅꜱ !</b>")
-        await asyncio.sleep(5)
+        await query.message.edit_text(
+            f"<b>Fetching files for {keyword}... Please wait.</b>"
+        )
         deleted = 0
         async with lock:
             try:
-                for file in files:
-                    file_ids = file.file_id
-                    file_name = file.file_name
-                    result = await Media.collection.delete_one({
-                        '_id': file_ids,
-                    })
-                    if not result.deleted_count and MULTIPLE_DB:
-                        result = await Media2.collection.delete_one({
-                            '_id': file_ids,
-                        })
-                    if result.deleted_count:
-                        logger.info(
-                            f'ꜰɪʟᴇ ꜰᴏᴜɴᴅ ꜰᴏʀ ʏᴏᴜʀ ǫᴜᴇʀʏ {keyword}! ꜱᴜᴄᴄᴇꜱꜱꜰᴜʟʟʏ ᴅᴇʟᴇᴛᴇᴅ {file_name} ꜰʀᴏᴍ ᴅᴀᴛᴀʙᴀꜱᴇ.')
-                    deleted += 1
-                    if deleted % 20 == 0:
-                        await query.message.edit_text(f"<b>ᴘʀᴏᴄᴇꜱꜱ ꜱᴛᴀʀᴛᴇᴅ ꜰᴏʀ ᴅᴇʟᴇᴛɪɴɢ ꜰɪʟᴇꜱ ꜰʀᴏᴍ ᴅʙ. ꜱᴜᴄᴄᴇꜱꜱꜰᴜʟʟʏ ᴅᴇʟᴇᴛᴇᴅ {str(deleted)} ꜰɪʟᴇꜱ ꜰʀᴏᴍ ᴅʙ ꜰᴏʀ ʏᴏᴜʀ ǫᴜᴇʀʏ {keyword} !\n\nᴘʟᴇᴀꜱᴇ ᴡᴀɪᴛ...</b>")
+                # Process in batches so queries larger than 300 files are fully handled.
+                while True:
+                    files, _ = await get_bad_files(keyword)
+                    if not files:
+                        break
+
+                    batch_deleted = 0
+                    for file in files:
+                        file_id = file.file_id
+                        result = await Media.collection.delete_one({"_id": file_id})
+                        if not result.deleted_count and MULTIPLE_DB:
+                            result = await Media2.collection.delete_one({"_id": file_id})
+                        if result.deleted_count:
+                            batch_deleted += result.deleted_count
+                            logger.info(
+                                "Deleted '%s' from the database for query '%s'.",
+                                file.file_name, keyword
+                            )
+
+                    deleted += batch_deleted
+                    if batch_deleted == 0:
+                        break
+
+                    await query.message.edit_text(
+                        f"<b>Deleted {deleted} files for {keyword}... Please wait.</b>"
+                    )
+
+                remaining, _ = await get_bad_files(keyword)
+                deleted_posts = 0
+                if not remaining:
+                    # Remove the matching announcement only after no matching DB files remain.
+                    keyword_key = re.sub(r"[^a-z0-9]+", " ", keyword.lower()).strip()
+                    posts_collection = mdb.db.movie_channel_posts
+                    tracked_posts = await posts_collection.find({}).to_list(length=1000)
+
+                    for post in tracked_posts:
+                        movie_key = post.get("movie_key", "")
+                        if keyword_key and keyword_key in movie_key:
+                            try:
+                                await client.delete_messages(
+                                    MOVIE_UPDATE_CHANNEL, int(post["message_id"])
+                                )
+                                deleted_posts += 1
+                            except Exception as delete_error:
+                                logger.warning(
+                                    "Could not delete movie announcement %s: %s",
+                                    post.get("message_id"), delete_error
+                                )
+                            await posts_collection.delete_one({"_id": post["_id"]})
+
+                await query.message.edit_text(
+                    f"<b>Deletion completed!\n\n"
+                    f"Successfully deleted {deleted} files from the database "
+                    f"for '{keyword}'.\n"
+                    f"Channel announcements deleted: {deleted_posts}.</b>"
+                )
             except Exception as e:
-                logger.error("Error In killfiledq: %s", e)
-                await query.message.edit_text(f'Error: {e}')
-            else:
-                await query.message.edit_text(f"<b>ᴘʀᴏᴄᴇꜱꜱ ᴄᴏᴍᴘʟᴇᴛᴇᴅ ꜰᴏʀ ꜰɪʟᴇ ᴅᴇʟᴇᴛᴀᴛɪᴏɴ !\n\nꜱᴜᴄᴄᴇꜱꜱꜰᴜʟʟʏ ᴅᴇʟᴇᴛᴇᴅ {str(deleted)} ꜰɪʟᴇꜱ ꜰʀᴏᴍ ᴅʙ ꜰᴏʀ ʏᴏᴜʀ ǫᴜᴇʀʏ {keyword}.</b>")
+                logger.exception("Error in killfilesdq callback")
+                await query.message.edit_text(f"<b>Error while deleting files: {e}</b>")
 
     elif query.data.startswith("opnsetgrp"):
         ident, grp_id = query.data.split("#")
