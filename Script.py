@@ -1,11 +1,11 @@
 class script(object):
- START_TXT = """<b><u></u></b>
+    START_TXT = """<b><u></u></b>
 
 <b>ʜᴇʏ {}, {}</b>
 
 <blockquote><b>🤖 ɪ ᴀᴍ <a href=https://t.me/{}>{}</a>, ᴛʜᴇ ᴍᴏꜱᴛ ᴘᴏᴡᴇʀꜰᴜʟ ᴀᴜᴛᴏ ꜰɪʟᴛᴇʀ ʙᴏᴛ ᴡɪᴛʜ ᴘʀᴇᴍɪᴜᴍ ꜰᴇᴀᴛᴜʀᴇꜱ.</b></blockquote>
 """
-GSTART_TXT = """<b></b>
+    GSTART_TXT = """<b></b>
 
 <b>ʜᴇʏ {},</b>
 
