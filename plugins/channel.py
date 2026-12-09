@@ -300,14 +300,24 @@ async def _process_with_lock(client, filename, caption, media_info, base_name, p
     }
 
     if not movie_doc:
+        # Keep TMDB as the metadata source when enabled, but always prefer
+        # the actual IMDb cover image for the channel thumbnail.
         if TMDB_POSTER:
             details = await get_movie_detailsx(base_name)
             if not details or details.get("error") or (not details.get("poster_url") and not details.get("backdrop_url")):
                 error_tmdb=True
-                logger.info("TMDB error switching to IMDB")
+                logger.info("TMDB metadata unavailable; falling back to IMDb details")
                 details = await get_movie_details(base_name) or {}
         else:
             details = await get_movie_details(base_name) or {}
+
+        imdb_details = await get_movie_details(base_name) or {}
+        imdb_poster_url = imdb_details.get("poster_url") or imdb_details.get("poster")
+        if imdb_poster_url:
+            details["poster_url"] = imdb_poster_url
+            logger.info("Using IMDb poster artwork for %s", base_name)
+        else:
+            logger.info("IMDb poster unavailable for %s; generated 16:9 fallback will be used", base_name)
 
         raw_genres = details.get("genres", "N/A")
         if isinstance(raw_genres, str):
@@ -318,7 +328,7 @@ async def _process_with_lock(client, filename, caption, media_info, base_name, p
         movie_doc = {
             "_id": base_name,
             "files": [file_data],
-            "poster_url": details.get("backdrop_url") if LANDSCAPE_POSTER and TMDB_POSTER and details.get("backdrop_url") and not error_tmdb else details.get("poster_url"),
+            "poster_url": details.get("poster_url"),
             "genres": genres,
             "rating": details.get("rating", "N/A"),
             "imdb_url": details.get("url", "")if not TMDB_POSTER or error_tmdb else details.get("tmdb_url"),
