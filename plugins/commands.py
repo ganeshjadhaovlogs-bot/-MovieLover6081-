@@ -64,7 +64,7 @@ async def _show_language_picker(message, user_id):
         parse_mode=enums.ParseMode.HTML
     )
 
-async def _send_language_home(client, message, user, language):
+def _language_home_content(user, language):
     lang = BOT_LANGUAGES.get(language, BOT_LANGUAGES["en"])
     hour = datetime.now(TZ).hour
     greeting = lang[9] if hour < 12 else lang[10] if hour < 17 else lang[11] if hour < 21 else lang[12]
@@ -75,7 +75,11 @@ async def _send_language_home(client, message, user, language):
         [InlineKeyboardButton(f"🌐 {lang[8]}", callback_data="botlang:change")]
     ]
     caption = script.START_TXT.format(user.mention, greeting, temp.U_NAME, temp.B_NAME)
-    markup = InlineKeyboardMarkup(buttons)
+    return caption, InlineKeyboardMarkup(buttons)
+
+
+async def _send_language_home(client, message, user, language):
+    caption, markup = _language_home_content(user, language)
     try:
         await message.reply_photo(photo=random.choice(PICS), caption=caption, reply_markup=markup, parse_mode=enums.ParseMode.HTML)
     except Exception:
