@@ -4,7 +4,7 @@ import asyncio
 from io import BytesIO
 from datetime import datetime
 import aiohttp
-from PIL import Image
+from PIL import Image, ImageOps
 from collections import defaultdict
 from plugins.Dreamxfutures.Imdbposter import get_movie_detailsx, fetch_image, get_movie_details
 from database.users_chats_db import db
@@ -443,9 +443,18 @@ async def _make_channel_thumbnail(image_url, title=None, year=None, genres=""):
                 response.raise_for_status()
                 raw = await response.read()
         with Image.open(BytesIO(raw)) as original:
-            original.verify()
-        image_file = BytesIO(raw)
-        image_file.name = "official_movie_artwork.jpg"
+            # Enforce an exact 16:9 channel image using the real IMDb/TMDB artwork.
+            # A true 16:9 source remains visually unchanged; other ratios are
+            # center-cropped, never padded with generated backgrounds or graphics.
+            artwork = ImageOps.fit(
+                original.convert("RGB"),
+                (1280, 720),
+                method=getattr(Image, "Resampling", Image).LANCZOS,
+                centering=(0.5, 0.5)
+            )
+            image_file = BytesIO()
+            artwork.save(image_file, format="JPEG", quality=95, optimize=True)
+        image_file.name = "official_movie_artwork_16x9.jpg"
         image_file.seek(0)
         return image_file
     except Exception as e:
