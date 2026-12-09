@@ -993,32 +993,8 @@ async def cb_handler(client: Client, query: CallbackQuery):
                                 )
                             await posts_collection.delete_one({"_id": post["_id"]})
 
-                    # Older announcements may predate the post-tracking collection.
-                    if deleted_posts == 0 and keyword_key:
-                        import html
-                        async for channel_post in client.get_chat_history(
-                            MOVIE_UPDATE_CHANNEL, limit=1000
-                        ):
-                            body = channel_post.caption or channel_post.text or ""
-                            plain_body = html.unescape(re.sub(r"<[^>]+>", " ", body))
-                            title_line = next(
-                                (line for line in plain_body.splitlines() if line.strip()), ""
-                            )
-                            title_key = re.sub(
-                                r"[^a-z0-9]+", " ", title_line.lower()
-                            ).strip()
-                            if all(token in title_key.split() for token in keyword_tokens):
-                                try:
-                                    await client.delete_messages(
-                                        MOVIE_UPDATE_CHANNEL, channel_post.id
-                                    )
-                                    deleted_posts += 1
-                                except Exception as delete_error:
-                                    logger.warning(
-                                        "Could not delete older movie announcement %s: %s",
-                                        channel_post.id, delete_error
-                                    )
-
+                    # Bot API clients cannot read channel history (messages.GetHistory).
+                    # Announcements are deleted only through message IDs saved when posted.
                 await query.message.edit_text(
                     f"<b>Deletion completed!\n\n"
                     f"Successfully deleted {deleted} files from the database "
