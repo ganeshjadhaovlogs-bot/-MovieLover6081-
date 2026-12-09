@@ -32,6 +32,81 @@ BATCH_FILES = {}
 REQUEST_INVITE_LINK_CACHE: dict[int, str] = {}
 
 
+
+# Per-user bot interface language. The selected value is stored in MongoDB.
+BOT_LANGUAGES = {
+    "en": ("🇬🇧 English", "Choose your language", "Select the language you want the bot to use.", "Add Me To Your Group", "Help", "About", "Top Searching", "Upgrade", "Language", "Good morning 🌞", "Good afternoon 🌓", "Good evening 🌘", "Good night 🌑", "Language saved!"),
+    "hi": ("🇮🇳 हिंदी", "अपनी भाषा चुनें", "बॉट की भाषा चुनें। आप इसे कभी भी बदल सकते हैं।", "ग्रुप में जोड़ें", "मदद", "मेरे बारे में", "टॉप सर्च", "प्रीमियम", "भाषा बदलें", "सुप्रभात 🌞", "शुभ दोपहर 🌓", "शुभ संध्या 🌘", "शुभ रात्रि 🌑", "भाषा सेव हो गई!"),
+    "hl": ("🇮🇳 Hinglish", "Apni Language Choose Karo", "Bot ki language choose karo. Aap ise kabhi bhi change kar sakte ho.", "Group Me Add Karo", "Help", "About", "Top Searching", "Upgrade", "Language Change", "Good Morning 🌞", "Good Afternoon 🌓", "Good Evening 🌘", "Good Night 🌑", "Language save ho gayi!"),
+    "mr": ("🇮🇳 मराठी", "तुमची भाषा निवडा", "बॉटची भाषा निवडा. तुम्ही ती कधीही बदलू शकता.", "ग्रुपमध्ये जोडा", "मदत", "माझ्याबद्दल", "टॉप सर्च", "प्रीमियम", "भाषा बदला", "शुभ सकाळ 🌞", "शुभ दुपार 🌓", "शुभ संध्याकाळ 🌘", "शुभ रात्री 🌑", "भाषा सेव्ह झाली!"),
+    "ta": ("🇮🇳 தமிழ்", "உங்கள் மொழியைத் தேர்ந்தெடுக்கவும்", "பாட்டின் மொழியைத் தேர்ந்தெடுக்கவும். எப்போது வேண்டுமானாலும் மாற்றலாம்.", "குழுவில் சேர்க்கவும்", "உதவி", "என்னைப் பற்றி", "சிறந்த தேடல்கள்", "மேம்படுத்தவும்", "மொழியை மாற்றவும்", "காலை வணக்கம் 🌞", "மதிய வணக்கம் 🌓", "மாலை வணக்கம் 🌘", "இரவு வணக்கம் 🌑", "மொழி சேமிக்கப்பட்டது!"),
+    "te": ("🇮🇳 తెలుగు", "మీ భాషను ఎంచుకోండి", "బాట్ భాషను ఎంచుకోండి. ఎప్పుడైనా మార్చవచ్చు.", "గ్రూప్‌లో చేర్చండి", "సహాయం", "నా గురించి", "టాప్ సెర్చ్", "ప్రీమియం", "భాష మార్చండి", "శుభోదయం 🌞", "శుభ మధ్యాహ్నం 🌓", "శుభ సాయంత్రం 🌘", "శుభ రాత్రి 🌑", "భాష సేవ్ అయింది!"),
+    "kn": ("🇮🇳 ಕನ್ನಡ", "ನಿಮ್ಮ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ", "ಬಾಟ್ ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ. ಯಾವಾಗ ಬೇಕಾದರೂ ಬದಲಾಯಿಸಬಹುದು.", "ಗುಂಪಿಗೆ ಸೇರಿಸಿ", "ಸಹಾಯ", "ನನ್ನ ಬಗ್ಗೆ", "ಟಾಪ್ ಹುಡುಕಾಟ", "ಪ್ರೀಮಿಯಂ", "ಭಾಷೆ ಬದಲಿಸಿ", "ಶುಭೋದಯ 🌞", "ಶುಭ ಮಧ್ಯಾಹ್ನ 🌓", "ಶುಭ ಸಂಜೆ 🌘", "ಶುಭ ರಾತ್ರಿ 🌑", "ಭಾಷೆ ಉಳಿಸಲಾಗಿದೆ!"),
+    "ml": ("🇮🇳 മലയാളം", "നിങ്ങളുടെ ഭാഷ തിരഞ്ഞെടുക്കുക", "ബോട്ടിന്റെ ഭാഷ തിരഞ്ഞെടുക്കുക. എപ്പോൾ വേണമെങ്കിലും മാറ്റാം.", "ഗ്രൂപ്പിൽ ചേർക്കുക", "സഹായം", "എന്നെക്കുറിച്ച്", "മികച്ച തിരയൽ", "പ്രീമിയം", "ഭാഷ മാറ്റുക", "സുപ്രഭാതം 🌞", "ശുഭ ഉച്ചയ്ക്ക് 🌓", "ശുഭ സായാഹ്നം 🌘", "ശുഭ രാത്രി 🌑", "ഭാഷ സേവ് ചെയ്തു!"),
+    "bn": ("🇮🇳 বাংলা", "আপনার ভাষা নির্বাচন করুন", "বটের ভাষা নির্বাচন করুন। যেকোনো সময় পরিবর্তন করতে পারবেন।", "গ্রুপে যোগ করুন", "সাহায্য", "আমার সম্পর্কে", "শীর্ষ অনুসন্ধান", "প্রিমিয়াম", "ভাষা পরিবর্তন", "সুপ্রভাত 🌞", "শুভ দুপুর 🌓", "শুভ সন্ধ্যা 🌘", "শুভ রাত্রি 🌑", "ভাষা সংরক্ষিত হয়েছে!"),
+    "gu": ("🇮🇳 ગુજરાતી", "તમારી ભાષા પસંદ કરો", "બોટની ભાષા પસંદ કરો. તમે તેને ગમે ત્યારે બદલી શકો છો.", "ગ્રુપમાં ઉમેરો", "મદદ", "મારા વિશે", "ટોપ શોધ", "પ્રીમિયમ", "ભાષા બદલો", "સુપ્રભાત 🌞", "શુભ બપોર 🌓", "શુભ સાંજ 🌘", "શુભ રાત્રિ 🌑", "ભાષા સેવ થઈ ગઈ!"),
+    "pa": ("🇮🇳 ਪੰਜਾਬੀ", "ਆਪਣੀ ਭਾਸ਼ਾ ਚੁਣੋ", "ਬੋਟ ਦੀ ਭਾਸ਼ਾ ਚੁਣੋ। ਤੁਸੀਂ ਇਸਨੂੰ ਕਦੇ ਵੀ ਬਦਲ ਸਕਦੇ ਹੋ।", "ਗਰੁੱਪ ਵਿੱਚ ਸ਼ਾਮਲ ਕਰੋ", "ਮਦਦ", "ਮੇਰੇ ਬਾਰੇ", "ਟੌਪ ਖੋਜ", "ਪ੍ਰੀਮੀਅਮ", "ਭਾਸ਼ਾ ਬਦਲੋ", "ਸ਼ੁਭ ਸਵੇਰ 🌞", "ਸ਼ੁਭ ਦੁਪਹਿਰ 🌓", "ਸ਼ੁਭ ਸ਼ਾਮ 🌘", "ਸ਼ੁਭ ਰਾਤ 🌑", "ਭਾਸ਼ਾ ਸੇਵ ਹੋ ਗਈ!"),
+    "ur": ("🇵🇰 اردو", "اپنی زبان منتخب کریں", "بوٹ کی زبان منتخب کریں۔ آپ اسے کبھی بھی تبدیل کر سکتے ہیں۔", "گروپ میں شامل کریں", "مدد", "میرے بارے میں", "ٹاپ تلاش", "پریمیم", "زبان تبدیل کریں", "صبح بخیر 🌞", "دوپہر بخیر 🌓", "شام بخیر 🌘", "شب بخیر 🌑", "زبان محفوظ ہوگئی!"),
+    "ne": ("🇳🇵 नेपाली", "आफ्नो भाषा छान्नुहोस्", "बोटको भाषा छान्नुहोस्। जुनसुकै बेला परिवर्तन गर्न सक्नुहुन्छ।", "समूहमा थप्नुहोस्", "मद्दत", "मेरो बारेमा", "शीर्ष खोज", "प्रिमियम", "भाषा परिवर्तन", "शुभ प्रभात 🌞", "शुभ दिउँसो 🌓", "शुभ साँझ 🌘", "शुभ रात्री 🌑", "भाषा सुरक्षित भयो!")
+}
+
+def _language_keyboard(user_id):
+    codes = list(BOT_LANGUAGES)
+    rows = []
+    for i in range(0, len(codes), 2):
+        rows.append([InlineKeyboardButton(BOT_LANGUAGES[c][0], callback_data=f"botlang:set:{c}:{user_id}") for c in codes[i:i+2]])
+    return InlineKeyboardMarkup(rows)
+
+async def _show_language_picker(message, user_id):
+    await message.reply_text(
+        "<b>🌐 CHOOSE YOUR LANGUAGE / अपनी भाषा चुनें</b>\n\nSelect the language for bot messages and menus. You can change it anytime.",
+        reply_markup=_language_keyboard(user_id),
+        parse_mode=enums.ParseMode.HTML
+    )
+
+async def _send_language_home(client, message, user, language):
+    lang = BOT_LANGUAGES.get(language, BOT_LANGUAGES["en"])
+    hour = datetime.now(TZ).hour
+    greeting = lang[9] if hour < 12 else lang[10] if hour < 17 else lang[11] if hour < 21 else lang[12]
+    buttons = [
+        [InlineKeyboardButton(f"✧ {lang[3]} ✧", url=f"https://t.me/{temp.U_NAME}?startgroup=true")],
+        [InlineKeyboardButton(f"✧ {lang[4]} ✧", callback_data="help"), InlineKeyboardButton(f"✧ {lang[5]} ✧", callback_data="about")],
+        [InlineKeyboardButton(f"✧ {lang[6]} ✧", callback_data="topsearch"), InlineKeyboardButton(f"✧ {lang[7]} ✧", callback_data="premium_info")],
+        [InlineKeyboardButton(f"🌐 {lang[8]}", callback_data="botlang:change")]
+    ]
+    caption = script.START_TXT.format(user.mention, greeting, temp.U_NAME, temp.B_NAME)
+    markup = InlineKeyboardMarkup(buttons)
+    try:
+        await message.reply_photo(photo=random.choice(PICS), caption=caption, reply_markup=markup, parse_mode=enums.ParseMode.HTML)
+    except Exception:
+        await message.reply_text(caption, reply_markup=markup, parse_mode=enums.ParseMode.HTML)
+
+@Client.on_message(filters.command("language") & filters.private)
+async def bot_language_command(client, message):
+    await _show_language_picker(message, message.from_user.id)
+
+@Client.on_callback_query(filters.regex(r"^botlang:change$"))
+async def bot_language_change(client, query):
+    await query.answer()
+    await _show_language_picker(query.message, query.from_user.id)
+
+@Client.on_callback_query(filters.regex(r"^botlang:set:([a-z]{2}):(\d+)$"))
+async def bot_language_set(client, query):
+    match = query.matches[0]
+    code, owner_id = match.group(1), int(match.group(2))
+    if query.from_user.id != owner_id:
+        return await query.answer("This language menu is not for you.", show_alert=True)
+    if code not in BOT_LANGUAGES:
+        return await query.answer("Invalid language.", show_alert=True)
+    await db.set_language(owner_id, code)
+    await query.answer(BOT_LANGUAGES[code][13])
+    try:
+        await query.message.delete()
+    except Exception:
+        pass
+    await _send_language_home(client, query.message, query.from_user, code)
+
+
 @Client.on_message(filters.command("start") & filters.incoming)
 async def start(client, message):
     try:
@@ -102,91 +177,17 @@ async def start(client, message):
             return 
         if not await db.is_user_exist(message.from_user.id):
             await db.add_user(message.from_user.id, message.from_user.first_name)
-            await client.send_message(LOG_CHANNEL, script.LOG_TEXT_P.format(message.from_user.id, message.from_user.mention))
-        if len(message.command) != 2:
-            buttons = [[
-                        InlineKeyboardButton('Aᴅᴅ Mᴇ Tᴏ Yᴏᴜʀ Gʀᴏᴜᴘ', url=f'http://t.me/{temp.U_NAME}?startgroup=true')
-                    ],[
-                        InlineKeyboardButton('Hᴇʟᴘ', callback_data='help'),
-                        InlineKeyboardButton('Aʙᴏᴜᴛ', callback_data='about')
-                    ],[
-                        InlineKeyboardButton('Tᴏᴘ Sᴇᴀʀᴄʜɪɴɢ', callback_data="topsearch"),
-                        InlineKeyboardButton('Uᴘɢʀᴀᴅᴇ', callback_data="premium_info"),
-                    ]]
-            reply_markup = InlineKeyboardMarkup(buttons)
-            current_time = datetime.now(TZ)
-            curr_time = current_time.hour        
-            if curr_time < 12:
-                gtxt = "ɢᴏᴏᴅ ᴍᴏʀɴɪɴɢ 🌞" 
-            elif curr_time < 17:
-                gtxt = "ɢᴏᴏᴅ ᴀғᴛᴇʀɴᴏᴏɴ 🌓" 
-            elif curr_time < 21:
-                gtxt = "ɢᴏᴏᴅ ᴇᴠᴇɴɪɴɢ 🌘"
-            else:
-                gtxt = "ɢᴏᴏᴅ ɴɪɢʜᴛ 🌑"
-            if len(PICS) == 1:
-                PIC = PICS[0]
-            else:
-                try:      
-                    PIC = f"{random.choice(PICS_URL)}?r={get_random_mix_id()}"
-                except Exception:
-                    PIC = random.choice(PICS)
             try:
-                await message.reply_photo(
-                    photo=PIC,
-                    caption=script.START_TXT.format(message.from_user.mention, gtxt, temp.U_NAME, temp.B_NAME),
-                    reply_markup=reply_markup,
-                    parse_mode=enums.ParseMode.HTML
-                )
-            except Exception:
-                await message.reply_text(
-                    text=script.START_TXT.format(message.from_user.mention, gtxt, temp.U_NAME, temp.B_NAME),
-                    reply_markup=reply_markup,
-                    parse_mode=enums.ParseMode.HTML
-                )
-            return
+                await client.send_message(LOG_CHANNEL, script.LOG_TEXT_P.format(message.from_user.id, message.from_user.mention))
+            except Exception as e:
+                logger.warning("New user log failed: %s", e)
 
-        if len(message.command) == 2 and message.command[1] in ["subscribe", "error", "okay", "help"]:
-            buttons = [[
-                        InlineKeyboardButton('Aᴅᴅ Mᴇ Tᴏ Yᴏᴜʀ Gʀᴏᴜᴘ', url=f'http://t.me/{temp.U_NAME}?startgroup=true')
-                    ],[
-                        InlineKeyboardButton('Hᴇʟᴘ', callback_data='help'),
-                        InlineKeyboardButton('Aʙᴏᴜᴛ', callback_data='about')
-                    ],[
-                        InlineKeyboardButton('Tᴏᴘ Sᴇᴀʀᴄʜɪɴɢ', callback_data="topsearch"),
-                        InlineKeyboardButton('Uᴘɢʀᴀᴅᴇ', callback_data="premium_info"),
-                    ]]
-            reply_markup = InlineKeyboardMarkup(buttons)
-            current_time = datetime.now(TZ)
-            curr_time = current_time.hour        
-            if curr_time < 12:
-                gtxt = "ɢᴏᴏᴅ ᴍᴏʀɴɪɴɢ 🌞" 
-            elif curr_time < 17:
-                gtxt = "ɢᴏᴏᴅ ᴀғᴛᴇʀɴᴏᴏɴ 🌓" 
-            elif curr_time < 21:
-                gtxt = "ɢᴏᴏᴅ ᴇᴠᴇɴɪɴɢ 🌘"
-            else:
-                gtxt = "ɢᴏᴏᴅ ɴɪɢʜᴛ 🌑"
-            if len(PICS) == 1:
-                PIC = PICS[0]
-            else:
-                try:
-                    PIC = f"{random.choice(PICS_URL)}?r={get_random_mix_id()}"
-                except Exception:
-                    PIC = random.choice(PICS)
-            try:
-                await message.reply_photo(
-                    photo=PIC,
-                    caption=script.START_TXT.format(message.from_user.mention, gtxt, temp.U_NAME, temp.B_NAME),
-                    reply_markup=reply_markup,
-                    parse_mode=enums.ParseMode.HTML
-                )
-            except Exception:
-                await message.reply_text(
-                    text=script.START_TXT.format(message.from_user.mention, gtxt, temp.U_NAME, temp.B_NAME),
-                    reply_markup=reply_markup,
-                    parse_mode=enums.ParseMode.HTML
-                )
+        if len(message.command) != 2 or (len(message.command) == 2 and message.command[1] in ["subscribe", "error", "okay", "help"]):
+            language = await db.get_language(message.from_user.id)
+            if not language:
+                await _show_language_picker(message, message.from_user.id)
+                return
+            await _send_language_home(client, message, message.from_user, language)
             return
         if message.command[1].startswith("reff_"):
             try:
