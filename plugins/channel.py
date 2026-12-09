@@ -331,6 +331,21 @@ async def _process_with_lock(client, filename, caption, media_info, base_name, p
                 details["poster_url"] = None
                 logger.info("No IMDb or TMDB artwork for %s; generated 16:9 fallback will be used", base_name)
 
+        # Channel announcements require official landscape artwork. The metadata
+        # lookup may return an IMDb poster (portrait), so resolve the TMDB backdrop
+        # separately when the primary details do not contain one.
+        backdrop_url = details.get("backdrop_url")
+        if not backdrop_url:
+            try:
+                tmdb_artwork = await get_movie_detailsx(base_name) or {}
+                backdrop_url = tmdb_artwork.get("backdrop_url")
+            except Exception as artwork_error:
+                logger.warning("Could not fetch landscape backdrop for %s: %s", base_name, artwork_error)
+        if backdrop_url:
+            logger.info("Using official landscape backdrop for %s", base_name)
+        else:
+            logger.info("No official landscape backdrop found for %s; branded fallback will be used", base_name)
+
         raw_genres = details.get("genres", "N/A")
         if isinstance(raw_genres, str):
             genre_list = [g.strip() for g in raw_genres.split(",")]
@@ -350,7 +365,8 @@ async def _process_with_lock(client, filename, caption, media_info, base_name, p
             "message_id": None,
             "is_photo": False,
             "error_tmdb": error_tmdb,
-            "is_backdrop": details.get("backdrop_url")
+            "backdrop_url": backdrop_url,
+            "is_backdrop": backdrop_url
         }
         try:
             await db.movie_updates.insert_one(movie_doc)
@@ -465,7 +481,7 @@ async def send_movie_update(client, base_name):
                 )
             ]])
             thumbnail = await _make_channel_thumbnail(
-                movie_doc.get("backdrop_url"),
+                movie_doc.get("backdrop_url") or movie_doc.get("is_backdrop"),
                 base_name,
                 movie_doc.get("year"),
                 movie_doc.get("genres", "")
