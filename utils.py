@@ -120,15 +120,13 @@ async def is_req_subscribed(client, user_id, rqfsub_channels):
             member = await client.get_chat_member(ch_id, user_id)
             if _is_active_channel_member(member):
                 return None
-            if member.status != enums.ChatMemberStatus.LEFT:
-                return [_force_sub_error_button()]
+            # LEFT, BANNED, and restricted non-members must still see a join button.
         except UserNotParticipant:
             pass
         except Exception as e:
-            logger.error("Request-channel membership check failed for %s: %s", ch_id, e)
-            return [_force_sub_error_button()]
+            # A membership lookup failure must not silently count as joined.
+            logger.warning("Request-channel membership lookup failed for %s: %s", ch_id, e)
 
-        # A pending request is accepted, but only while Telegram still reports it.
         if await _has_pending_join_request(client, user_id, ch_id):
             return None
 
@@ -141,11 +139,19 @@ async def is_req_subscribed(client, user_id, rqfsub_channels):
                 )
                 invite_link = invite.invite_link
                 temp.REQ_LINKS[ch_id] = invite_link
-
             chat = await client.get_chat(ch_id)
             return [InlineKeyboardButton(f"⛔️ Join {chat.title}", url=invite_link)]
         except Exception as e:
-            logger.warning("Could not create request invite for %s: %s", ch_id, e)
+            logger.exception("Could not create request-channel join link for %s: %s", ch_id, e)
+            try:
+                chat = await client.get_chat(ch_id)
+                if chat.username:
+                    return [InlineKeyboardButton(
+                        f"⛔️ Join {chat.title}",
+                        url=f"https://t.me/{chat.username}"
+                    )]
+            except Exception:
+                pass
             return [_force_sub_error_button()]
 
     results = await asyncio.gather(
@@ -165,27 +171,26 @@ async def is_subscribed(client, user_id, fsub_channels):
             member = await client.get_chat_member(channel_id, user_id)
             if _is_active_channel_member(member):
                 return None
-            if member.status != enums.ChatMemberStatus.LEFT:
-                return [_force_sub_error_button()]
+            # Every non-member status (including BANNED/LEFT) must get a join link.
         except UserNotParticipant:
             pass
         except Exception as e:
-            logger.error("Force-sub membership check failed for %s: %s", channel_id, e)
-            return [_force_sub_error_button()]
+            # Do not interpret an API lookup failure as proof of membership.
+            logger.warning("Force-sub membership lookup failed for %s: %s", channel_id, e)
 
         try:
             chat = await client.get_chat(channel_id)
-            if channel_id in temp.REQ_LINKS:
-                invite_link = temp.REQ_LINKS[channel_id]
-            elif chat.username:
+            if chat.username:
                 invite_link = f"https://t.me/{chat.username}"
+            elif channel_id in temp.REQ_LINKS:
+                invite_link = temp.REQ_LINKS[channel_id]
             else:
                 invite = await client.create_chat_invite_link(channel_id)
                 invite_link = invite.invite_link
                 temp.REQ_LINKS[channel_id] = invite_link
             return InlineKeyboardButton(f"📢 Join {chat.title}", url=invite_link)
         except Exception as e:
-            logger.warning("Could not create force-sub invite for %s: %s", channel_id, e)
+            logger.exception("Could not create force-sub join link for %s: %s", channel_id, e)
             return [_force_sub_error_button()]
 
     results = await asyncio.gather(
@@ -193,7 +198,7 @@ async def is_subscribed(client, user_id, fsub_channels):
     )
     for result in results:
         if isinstance(result, list):
-            btn.extend([result])
+            btn.append(result)
         elif result:
             btn.append([result])
     return btn
