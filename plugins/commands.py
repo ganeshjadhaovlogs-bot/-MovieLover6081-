@@ -274,46 +274,52 @@ async def start(client, message):
                 pass
 
         file_details_task = asyncio.create_task(get_file_details(decoded_file_id))
-        if not await db.has_premium_access(message.from_user.id): 
-            try:
-                btn = []
-                chat = grp_id
-                settings      = await get_settings(chat)
-                fsub_channels = list(dict.fromkeys((settings.get('fsub', []) if settings else [])+ AUTH_CHANNELS)) 
+        try:
+        try:
+            btn = []
+            chat = grp_id
+            settings      = await get_settings(chat)
+            raw_group_fsub = settings.get('fsub', []) if settings else []
+            if not isinstance(raw_group_fsub, (list, tuple, set)):
+                raw_group_fsub = [raw_group_fsub] if raw_group_fsub else []
+            fsub_channels = list(dict.fromkeys(
+                int(ch) for ch in list(raw_group_fsub) + list(AUTH_CHANNELS or [])
+                if str(ch).lstrip('-').isdigit()
+            )) 
 
-                if fsub_channels and AUTH_REQ_CHANNELS:
-                    res1, res2 = await asyncio.gather(
-                        is_subscribed(client, message.from_user.id, fsub_channels),
-                        is_req_subscribed(client, message.from_user.id, AUTH_REQ_CHANNELS)
-                    )
-                    btn += res1 + res2
-                elif fsub_channels:
-                    btn += await is_subscribed(client, message.from_user.id, fsub_channels)
-                elif AUTH_REQ_CHANNELS:
-                    btn += await is_req_subscribed(client, message.from_user.id, AUTH_REQ_CHANNELS)
-                if btn:
-                    if len(message.command) > 1 and "_" in message.command[1]:
-                        kk, file_id = message.command[1].split("_", 1)
-                        btn.append([
-                            InlineKeyboardButton("♻️ ᴛʀʏ ᴀɢᴀɪɴ ♻️", callback_data=f"checksub#{kk}#{file_id}")
-                        ])
-                    reply_markup = InlineKeyboardMarkup(btn)
-                    photo = random.choice(FSUB_PICS) if FSUB_PICS else "https://graph.org/file/7478ff3eac37f4329c3d8.jpg"
-                    caption = script.FORCESUB_TXT.format(message.from_user.mention)
-                    await message.reply_photo(
-                        photo=photo,
-                        caption=caption,
-                        reply_markup=reply_markup,
-                        parse_mode=enums.ParseMode.HTML
-                    )
-                    return
-
-            except Exception as e:
-                logger.exception("Force-subscription check failed; blocking file delivery: %s", e)
-                await message.reply_text(
-                    "⚠️ Channel verification is temporarily unavailable. Please try again later."
+            if fsub_channels and AUTH_REQ_CHANNELS:
+                res1, res2 = await asyncio.gather(
+                    is_subscribed(client, message.from_user.id, fsub_channels),
+                    is_req_subscribed(client, message.from_user.id, AUTH_REQ_CHANNELS)
+                )
+                btn += res1 + res2
+            elif fsub_channels:
+                btn += await is_subscribed(client, message.from_user.id, fsub_channels)
+            elif AUTH_REQ_CHANNELS:
+                btn += await is_req_subscribed(client, message.from_user.id, AUTH_REQ_CHANNELS)
+            if btn:
+                if len(message.command) > 1 and "_" in message.command[1]:
+                    kk, file_id = message.command[1].split("_", 1)
+                    btn.append([
+                        InlineKeyboardButton("♻️ ᴛʀʏ ᴀɢᴀɪɴ ♻️", callback_data=f"checksub#{kk}#{file_id}")
+                    ])
+                reply_markup = InlineKeyboardMarkup(btn)
+                photo = random.choice(FSUB_PICS) if FSUB_PICS else "https://graph.org/file/7478ff3eac37f4329c3d8.jpg"
+                caption = script.FORCESUB_TXT.format(message.from_user.mention)
+                await message.reply_photo(
+                    photo=photo,
+                    caption=caption,
+                    reply_markup=reply_markup,
+                    parse_mode=enums.ParseMode.HTML
                 )
                 return
+
+        except Exception as e:
+            logger.exception("Force-subscription check failed; blocking file delivery: %s", e)
+            await message.reply_text(
+                "⚠️ Channel verification is temporarily unavailable. Please try again later."
+            )
+            return
 
         user_id = m.from_user.id
         if not await db.has_premium_access(user_id):
