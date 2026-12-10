@@ -113,6 +113,8 @@ def remove_ignored_words(text: str) -> str:
 
 def get_qualities(text: str) -> str:
     qualities = QUALITY_PATTERN.findall(text)
+    # Display WEB-DL as WEB-DI in channel announcements, as requested.
+    qualities = ["WEB-DI" if q.strip().upper().replace("_", "-").replace(" ", "-") == "WEB-DL" else q for q in qualities]
     return ", ".join(qualities) if qualities else "N/A"
 
 def extract_ott_platform(text: str) -> str:
@@ -689,6 +691,8 @@ def generate_movie_message(movie_doc, base_name):
             epi_block = f"📺 ᴇᴘɪsᴏᴅᴇs : <b>{epi_str}</b>"
 
     genres = movie_doc.get("genres", "N/A")
+    # Normalize existing database records too, so older WEB-DL entries display as WEB-DI.
+    all_qualities = {"WEB-DI" if q.strip().upper().replace("_", "-").replace(" ", "-") == "WEB-DL" else q for q in all_qualities}
     quality_str = ", ".join(sorted(all_qualities)) if all_qualities else "N/A"
     language_str = ", ".join(sorted(all_languages)) if all_languages else "N/A"
     ott_str = ", ".join(sorted(all_ott_platforms)) if all_ott_platforms else "N/A"
