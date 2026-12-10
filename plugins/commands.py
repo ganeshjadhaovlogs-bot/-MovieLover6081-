@@ -28,6 +28,16 @@ from utils import get_settings, save_group_settings, is_subscribed, is_req_subsc
 
 logger = logging.getLogger(__name__)
 
+
+def _add_movie_lover_suffix(filename):
+    """Add the bot brand before the file extension for the delivered caption name."""
+    if not filename:
+        return filename
+    stem, extension = os.path.splitext(filename)
+    if stem.lower().endswith("movielover6081"):
+        return filename
+    return f"{stem} MovieLover6081{extension}"
+
 BATCH_FILES = {}
 REQUEST_INVITE_LINK_CACHE: dict[int, str] = {}
 
@@ -379,7 +389,7 @@ async def start(client, message):
                     file_id = file.file_id
                     files_ = await get_file_details(file_id)
                     files1 = files_[0]
-                    title = clean_filename(files1.file_name)
+                    title = _add_movie_lover_suffix(clean_filename(files1.file_name))
                     cover = files1.cover
                     size = get_size(files1.file_size)
                     f_caption = files1.caption
@@ -456,7 +466,7 @@ async def start(client, message):
 
                 filetype = msg.media
                 file = getattr(msg, filetype.value)
-                title = clean_filename(file.file_name)
+                title = _add_movie_lover_suffix(clean_filename(file.file_name))
                 size=get_size(file.file_size)
                 f_caption = f"<code>{title}</code>"
                 settings = await get_settings(int(grp_id))
@@ -481,7 +491,7 @@ async def start(client, message):
             return await message.reply('<b>❌ ɴᴏ ꜱᴜᴄʜ ꜰɪʟᴇ ᴇxɪꜱᴛꜱ !</b>')
 
         files = files_[0]
-        title = clean_filename(files.file_name)
+        title = _add_movie_lover_suffix(clean_filename(files.file_name))
         size = get_size(files.file_size)
         cover = files.cover if files.cover else None
         f_caption = files.caption
