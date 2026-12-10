@@ -45,16 +45,16 @@ def _format_movie_lover_caption(caption, filename):
     original_name = clean_filename(filename) if filename else filename
     text = str(caption) if caption else f"<code>{branded_name}</code>"
 
-    if original_name and original_name in text:
-        text = text.replace(original_name, branded_name)
-
-    # Fix older/misplaced formats such as "movie.mkv MovieLover6081".
+    # Fix older/misplaced formats such as "movie.mkv MovieLover6081" first.
     text = re.sub(
         r"(\.[A-Za-z0-9]{2,8})\s+MovieLover6081\b",
         r" MovieLover6081\1",
         text,
         flags=re.IGNORECASE,
     )
+
+    if original_name and original_name in text:
+        text = text.replace(original_name, branded_name)
 
     if "MovieLover6081" not in text:
         text = f"{text}\n<code>{branded_name}</code>"
