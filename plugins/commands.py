@@ -43,21 +43,21 @@ def _format_movie_lover_caption(caption, filename):
     raw_name = str(filename or "")
     _, extension = os.path.splitext(raw_name)
     if not extension:
-        match = re.search(r"(?:^|\\s)([A-Za-z0-9]{2,8})$", raw_name)
+        match = re.search(r"(?:^|\s)([A-Za-z0-9]{2,8})$", raw_name)
         extension = "." + match.group(1) if match else ""
 
     text = str(caption) if caption else clean_filename(raw_name)
 
     def format_filename(value):
-        value = re.sub(r"\\s*MovieLover6081\\b", "", value, flags=re.IGNORECASE).rstrip()
+        value = re.sub(r"\s*MovieLover6081\b", "", value, flags=re.IGNORECASE).rstrip()
         if extension:
             ext = re.escape(extension.lstrip("."))
-            value = re.sub(rf"(?:\\s+|\\.){ext}$", "", value, flags=re.IGNORECASE).rstrip()
+            value = re.sub(rf"(?:\s+|\.){ext}$", "", value, flags=re.IGNORECASE).rstrip()
             return f"{value} MovieLover6081{extension}"
         return f"{value} MovieLover6081"
 
     # The filename is normally the first linked text in the caption.
-    anchor = re.search(r"(<a\\b[^>]*>)(.*?)(</a>)", text, flags=re.IGNORECASE | re.DOTALL)
+    anchor = re.search(r"(<a\b[^>]*>)(.*?)(</a>)", text, flags=re.IGNORECASE | re.DOTALL)
     if anchor:
         filename_text = re.sub(r"<[^>]+>", "", anchor.group(2))
         formatted = format_filename(filename_text)
