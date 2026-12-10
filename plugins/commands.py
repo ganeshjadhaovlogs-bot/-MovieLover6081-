@@ -28,52 +28,6 @@ from utils import get_settings, save_group_settings, is_subscribed, is_req_subsc
 
 logger = logging.getLogger(__name__)
 
-
-def _add_movie_lover_suffix(filename):
-    """Add the bot brand exactly once immediately before the file extension."""
-    if not filename:
-        return filename
-    stem, extension = os.path.splitext(filename)
-    stem = re.sub(r"\s*MovieLover6081\b", "", stem, flags=re.IGNORECASE).rstrip()
-    return f"{stem} MovieLover6081{extension}"
-
-
-def _format_movie_lover_caption(caption, filename):
-    """Add the brand to the filename only; preserve the Powered By footer unchanged."""
-    raw_name = str(filename or "")
-    _, extension = os.path.splitext(raw_name)
-    if not extension:
-        match = re.search(r"(?:^|\s)([A-Za-z0-9]{2,8})$", raw_name)
-        extension = "." + match.group(1) if match else ""
-
-    text = str(caption) if caption else clean_filename(raw_name)
-
-    def format_filename(value):
-        value = re.sub(r"\s*MovieLover6081\b", "", value, flags=re.IGNORECASE).rstrip()
-        if extension:
-            ext = re.escape(extension.lstrip("."))
-            value = re.sub(rf"(?:\s+|\.){ext}$", "", value, flags=re.IGNORECASE).rstrip()
-            return f"{value} MovieLover6081{extension}"
-        return f"{value} MovieLover6081"
-
-    # The filename is normally the first linked text in the caption.
-    anchor = re.search(r"(<a\b[^>]*>)(.*?)(</a>)", text, flags=re.IGNORECASE | re.DOTALL)
-    if anchor:
-        filename_text = re.sub(r"<[^>]+>", "", anchor.group(2))
-        formatted = format_filename(filename_text)
-        text = text[:anchor.start(2)] + formatted + text[anchor.end(2):]
-        return text
-
-    # For captions without a filename link, only modify the part before Powered By.
-    footer_match = re.search(r"Powered By", text, flags=re.IGNORECASE)
-    if footer_match:
-        head, footer = text[:footer_match.start()], text[footer_match.start():]
-        text = format_filename(head.rstrip()) + footer
-        return text
-
-    return format_filename(text)
-
-
 BATCH_FILES = {}
 REQUEST_INVITE_LINK_CACHE: dict[int, str] = {}
 
@@ -425,7 +379,7 @@ async def start(client, message):
                     file_id = file.file_id
                     files_ = await get_file_details(file_id)
                     files1 = files_[0]
-                    title = _add_movie_lover_suffix(clean_filename(files1.file_name))
+                    title = clean_filename(files1.file_name)
                     cover = files1.cover
                     size = get_size(files1.file_size)
                     f_caption = files1.caption
@@ -437,7 +391,8 @@ async def start(client, message):
                         except Exception as e:
                             logger.warning("Failed to format caption: %s", e)
                             f_caption = clean_filename(files1.file_name)
-                    f_caption = _format_movie_lover_caption(f_caption, files1.file_name)
+                    if f_caption is None:
+                        f_caption = f"{clean_filename(files1.file_name)}"
                     btn = await stream_buttons(message.from_user.id, file_id)
                     if files1.file_type == 'video':
                         msg = await client.send_video(
@@ -501,7 +456,7 @@ async def start(client, message):
 
                 filetype = msg.media
                 file = getattr(msg, filetype.value)
-                title = _add_movie_lover_suffix(clean_filename(file.file_name))
+                title = clean_filename(file.file_name)
                 size=get_size(file.file_size)
                 f_caption = f"<code>{title}</code>"
                 settings = await get_settings(int(grp_id))
@@ -512,7 +467,6 @@ async def start(client, message):
                     except Exception as e:
                         logger.warning("Failed to format caption: %s", e)
                         f_caption = f"<code>{title}</code>"
-                f_caption = _format_movie_lover_caption(f_caption, file.file_name)
                 await msg.edit_caption(f_caption, reply_markup=InlineKeyboardMarkup(btn))
                 k = await msg.reply(script.DEL_MSG.format(get_time(DELETE_TIME)), parse_mode=enums.ParseMode.HTML)
                 await asyncio.sleep(DELETE_TIME)
@@ -527,7 +481,7 @@ async def start(client, message):
             return await message.reply('<b>❌ ɴᴏ ꜱᴜᴄʜ ꜰɪʟᴇ ᴇxɪꜱᴛꜱ !</b>')
 
         files = files_[0]
-        title = _add_movie_lover_suffix(clean_filename(files.file_name))
+        title = clean_filename(files.file_name)
         size = get_size(files.file_size)
         cover = files.cover if files.cover else None
         f_caption = files.caption
@@ -539,7 +493,8 @@ async def start(client, message):
             except Exception as e:
                 logger.warning("Failed to format caption: %s", e)
                 f_caption = clean_filename(files.file_name)
-        f_caption = _format_movie_lover_caption(f_caption, files.file_name)
+        if f_caption is None:
+            f_caption = clean_filename(files.file_name)
         btn = await stream_buttons(message.from_user.id, file_id)
         if files.file_type == 'video':
             msg = await client.send_video(
