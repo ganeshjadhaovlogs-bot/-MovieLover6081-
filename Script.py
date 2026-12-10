@@ -273,6 +273,7 @@ Mᴇꜱꜱᴀɢᴇ : <b>{}</b>"""
 ─┉─•✧•─┉─
 <blockquote>🎭 ɢᴇɴʀᴇs : <b>{genres}</b>
 📺 ᴏᴛᴛ        : <b>{ott}</b>
+⏱️ ʀᴜɴᴛɪᴍᴇ : <b>{runtime}</b>
 🎬 ǫᴜᴀʟɪᴛʏ : <b>{quality}</b>
 🔉 ᴀᴜᴅɪᴏ    : <b>{language}</b>
 🌟 ʀᴀᴛɪɴɢ   : {rating}
