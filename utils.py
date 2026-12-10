@@ -19,6 +19,39 @@ from plugins.Dreamxfutures.Imdbposter import get_movie_detailsx
 
 logger = logging.getLogger(__name__)
 
+
+def format_runtime(value):
+    """Convert runtime minutes to a compact hours/minutes label."""
+    if isinstance(value, (list, tuple)):
+        value = value[0] if value else None
+    if value is None:
+        return "N/A"
+
+    text = str(value).strip().lower()
+    if not text:
+        return "N/A"
+
+    # Keep already formatted hour/minute values readable.
+    hour_match = re.search(r"(\\d+)\\s*h(?:ours?)?", text)
+    minute_match = re.search(r"(\\d+)\\s*m(?:in(?:utes?)?)?", text)
+    if hour_match:
+        hours = int(hour_match.group(1))
+        minutes = int(minute_match.group(1)) if minute_match else 0
+    else:
+        number = re.search(r"\\d+", text)
+        if not number:
+            return "N/A"
+        total_minutes = int(number.group())
+        if total_minutes <= 0:
+            return "N/A"
+        hours, minutes = divmod(total_minutes, 60)
+
+    if hours and minutes:
+        return f"{hours}h {minutes}m"
+    if hours:
+        return f"{hours}h"
+    return f"{minutes}m" if minutes else "N/A"
+
 def get_random_mix_id():
     chars = string.ascii_letters + string.digits
     return ''.join(random.choices(chars, k=6))
@@ -380,7 +413,7 @@ async def get_poster(query, bulk=False, id=False, file=None):
         'kind': movie.kind,
         "imdb_id": imdb_id,
         "cast": listx_to_str(movie.stars),
-        "runtime": listx_to_str(movie.duration),
+        "runtime": format_runtime(movie.duration),
         "countries": listx_to_str(movie.countries),
         "certificates": listx_to_str(movie.certificates),
         "languages": listx_to_str(movie.languages),
@@ -442,7 +475,7 @@ async def get_posterx(query, bulk=False, id=False, file=None):
         'kind': 'movie' if 'movie' in details.get('tmdb_url', '') else 'tv series',
         "imdb_id": details.get('imdb_id'),
         "cast": list_to_str(details.get("cast")),
-        "runtime": list_to_str(details.get("runtime")),
+        "runtime": format_runtime(details.get("runtime")),
         "countries": list_to_str(details.get("countries")),
         "certificates": list_to_str(details.get("certificates")),
         "languages": list_to_str(details.get("languages")),
