@@ -424,41 +424,29 @@ async def _refresh_imdb_rating(movie_doc, base_name):
 
 
 async def _get_movie_artwork(movie_doc, base_name):
-    """Prefer IMDb artwork, then find an official online TMDB image. Never create artwork."""
-    imdb_url = movie_doc.get("imdb_poster_url") or movie_doc.get("poster_url")
-    if not imdb_url:
-        try:
-            imdb_details = await get_movie_details(base_name) or {}
-            imdb_url = imdb_details.get("poster_url") or imdb_details.get("poster")
-            if imdb_url:
-                await db.movie_updates.update_one(
-                    {"_id": base_name},
-                    {"$set": {"imdb_poster_url": imdb_url, "poster_url": imdb_url}}
-                )
-                movie_doc["imdb_poster_url"] = imdb_url
-                movie_doc["poster_url"] = imdb_url
-        except Exception as artwork_error:
-            logger.warning("IMDb artwork lookup failed for %s: %s", base_name, artwork_error)
-
-    if imdb_url:
-        logger.info("Using IMDb artwork first for %s", base_name)
-        return imdb_url
+    """Use an English/neutral landscape backdrop for channel thumbnails; never use portrait posters."""
+    backdrop_url = movie_doc.get("backdrop_url")
+    if backdrop_url:
+        logger.info("Using saved landscape backdrop for %s", base_name)
+        return backdrop_url
 
     try:
-        tmdb_details = await get_movie_detailsx(base_name) or {}
-        online_url = tmdb_details.get("backdrop_url") or tmdb_details.get("poster_url")
-        if online_url:
+        # get_movie_detailsx searches the title and returns English backdrops first.
+        artwork_details = await get_movie_detailsx(base_name) or {}
+        backdrop_url = artwork_details.get("backdrop_url")
+        if backdrop_url:
             await db.movie_updates.update_one(
                 {"_id": base_name},
-                {"$set": {"backdrop_url": online_url, "is_backdrop": online_url}}
+                {"$set": {"backdrop_url": backdrop_url, "is_backdrop": backdrop_url}}
             )
-            movie_doc["backdrop_url"] = online_url
-            logger.info("Using online TMDB artwork because IMDb artwork is unavailable for %s", base_name)
-            return online_url
+            movie_doc["backdrop_url"] = backdrop_url
+            movie_doc["is_backdrop"] = backdrop_url
+            logger.info("Using English/neutral landscape backdrop for %s", base_name)
+            return backdrop_url
     except Exception as artwork_error:
-        logger.warning("Online artwork lookup failed for %s: %s", base_name, artwork_error)
+        logger.warning("Backdrop lookup failed for %s: %s", base_name, artwork_error)
 
-    logger.warning("No IMDb or online artwork found for %s; no thumbnail will be generated", base_name)
+    logger.warning("No English/neutral landscape backdrop found for %s; posting without a thumbnail", base_name)
     return None
 
 
