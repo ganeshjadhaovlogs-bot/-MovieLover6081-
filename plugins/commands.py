@@ -474,6 +474,7 @@ async def start(client, message):
                 file = getattr(msg, filetype.value)
                 title = add_movielover_suffix(clean_filename(file.file_name))
                 size=get_size(file.file_size)
+                f_caption = None
                 # Keep the configured caption template, including its Powered By footer.
                 settings = await get_settings(int(grp_id))
                 DREAMX_CAPTION = settings.get('caption', CUSTOM_FILE_CAPTION)
