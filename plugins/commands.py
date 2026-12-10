@@ -30,36 +30,39 @@ logger = logging.getLogger(__name__)
 
 
 def _add_movie_lover_suffix(filename):
-    """Add the bot brand before the file extension for the delivered caption name."""
+    """Add the bot brand exactly once immediately before the file extension."""
     if not filename:
         return filename
     stem, extension = os.path.splitext(filename)
-    if stem.lower().endswith("movielover6081"):
-        return filename
+    stem = re.sub(r"\\s*MovieLover6081\\b", "", stem, flags=re.IGNORECASE).rstrip()
     return f"{stem} MovieLover6081{extension}"
 
 
 def _format_movie_lover_caption(caption, filename):
-    """Ensure the delivered caption shows MovieLover6081 immediately before the extension."""
-    branded_name = _add_movie_lover_suffix(clean_filename(filename) if filename else filename)
-    original_name = clean_filename(filename) if filename else filename
-    text = str(caption) if caption else f"<code>{branded_name}</code>"
+    """Normalize the final caption filename to 'MovieLover6081.ext' with nothing after it."""
+    raw_name = str(filename or "")
+    _, extension = os.path.splitext(raw_name)
+    if not extension:
+        # Some database filenames are stored with the extension separated by a space.
+        match = re.search(r"\\.([A-Za-z0-9]{2,8})$", raw_name)
+        if match:
+            extension = "." + match.group(1)
+        else:
+            match = re.search(r"(?:^|\\s)([A-Za-z0-9]{2,8})$", raw_name)
+            extension = "." + match.group(1) if match else ""
 
-    # Fix older/misplaced formats such as "movie.mkv MovieLover6081" first.
-    text = re.sub(
-        r"(\.[A-Za-z0-9]{2,8})\s+MovieLover6081\b",
-        r" MovieLover6081\1",
-        text,
-        flags=re.IGNORECASE,
-    )
+    branded_name = _add_movie_lover_suffix(clean_filename(raw_name) if raw_name else raw_name)
+    text = str(caption) if caption else branded_name
 
-    if original_name and original_name in text:
-        text = text.replace(original_name, branded_name)
-
-    if "MovieLover6081" not in text:
-        text = f"{text}\n<code>{branded_name}</code>"
+    # Remove every misplaced/duplicate brand marker, then normalize a trailing extension.
+    text = re.sub(r"\\s*MovieLover6081\\b", "", text, flags=re.IGNORECASE).rstrip()
+    if extension:
+        ext = re.escape(extension.lstrip("."))
+        text = re.sub(rf"(?:\\s+|\\.){ext}$", "", text, flags=re.IGNORECASE).rstrip()
+        text = f"{text} MovieLover6081{extension}"
+    else:
+        text = f"{text} MovieLover6081"
     return text
-
 
 BATCH_FILES = {}
 REQUEST_INVITE_LINK_CACHE: dict[int, str] = {}
