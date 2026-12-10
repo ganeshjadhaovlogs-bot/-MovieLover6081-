@@ -39,26 +39,40 @@ def _add_movie_lover_suffix(filename):
 
 
 def _format_movie_lover_caption(caption, filename):
-    """Normalize the final caption filename to 'MovieLover6081.ext' with nothing after it."""
+    """Add the brand to the filename only; preserve the Powered By footer unchanged."""
     raw_name = str(filename or "")
     _, extension = os.path.splitext(raw_name)
     if not extension:
-        match = re.search(r"\.([A-Za-z0-9]{2,8})$", raw_name)
-        if match:
-            extension = "." + match.group(1)
-        else:
-            match = re.search(r"(?:^|\s)([A-Za-z0-9]{2,8})$", raw_name)
-            extension = "." + match.group(1) if match else ""
+        match = re.search(r"(?:^|\\s)([A-Za-z0-9]{2,8})$", raw_name)
+        extension = "." + match.group(1) if match else ""
 
     text = str(caption) if caption else clean_filename(raw_name)
-    text = re.sub(r"\s*MovieLover6081\b", "", text, flags=re.IGNORECASE).rstrip()
-    if extension:
-        ext = re.escape(extension.lstrip("."))
-        text = re.sub(rf"(?:\s+|\.){ext}$", "", text, flags=re.IGNORECASE).rstrip()
-        text = f"{text} MovieLover6081{extension}"
-    else:
-        text = f"{text} MovieLover6081"
-    return text
+
+    def format_filename(value):
+        value = re.sub(r"\\s*MovieLover6081\\b", "", value, flags=re.IGNORECASE).rstrip()
+        if extension:
+            ext = re.escape(extension.lstrip("."))
+            value = re.sub(rf"(?:\\s+|\\.){ext}$", "", value, flags=re.IGNORECASE).rstrip()
+            return f"{value} MovieLover6081{extension}"
+        return f"{value} MovieLover6081"
+
+    # The filename is normally the first linked text in the caption.
+    anchor = re.search(r"(<a\\b[^>]*>)(.*?)(</a>)", text, flags=re.IGNORECASE | re.DOTALL)
+    if anchor:
+        filename_text = re.sub(r"<[^>]+>", "", anchor.group(2))
+        formatted = format_filename(filename_text)
+        text = text[:anchor.start(2)] + formatted + text[anchor.end(2):]
+        return text
+
+    # For captions without a filename link, only modify the part before Powered By.
+    footer_match = re.search(r"Powered By", text, flags=re.IGNORECASE)
+    if footer_match:
+        head, footer = text[:footer_match.start()], text[footer_match.start():]
+        text = format_filename(head.rstrip()) + footer
+        return text
+
+    return format_filename(text)
+
 
 BATCH_FILES = {}
 REQUEST_INVITE_LINK_CACHE: dict[int, str] = {}
