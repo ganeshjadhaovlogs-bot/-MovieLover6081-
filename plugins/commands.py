@@ -28,6 +28,13 @@ from utils import get_settings, save_group_settings, is_subscribed, is_req_subsc
 
 logger = logging.getLogger(__name__)
 
+
+def add_movielover_suffix(caption):
+    """Place MovieLover6081 immediately before each MKV extension."""
+    if not caption:
+        return caption
+    return re.sub(r"(?i)(?<!MovieLover6081)\\.mkv\\b", " MovieLover6081.mkv", str(caption))
+
 BATCH_FILES = {}
 REQUEST_INVITE_LINK_CACHE: dict[int, str] = {}
 
@@ -393,6 +400,7 @@ async def start(client, message):
                             f_caption = clean_filename(files1.file_name)
                     if f_caption is None:
                         f_caption = f"{clean_filename(files1.file_name)}"
+                    f_caption = add_movielover_suffix(f_caption)
                     btn = await stream_buttons(message.from_user.id, file_id)
                     if files1.file_type == 'video':
                         msg = await client.send_video(
@@ -467,6 +475,7 @@ async def start(client, message):
                     except Exception as e:
                         logger.warning("Failed to format caption: %s", e)
                         f_caption = f"<code>{title}</code>"
+                f_caption = add_movielover_suffix(f_caption)
                 await msg.edit_caption(f_caption, reply_markup=InlineKeyboardMarkup(btn))
                 k = await msg.reply(script.DEL_MSG.format(get_time(DELETE_TIME)), parse_mode=enums.ParseMode.HTML)
                 await asyncio.sleep(DELETE_TIME)
@@ -495,6 +504,7 @@ async def start(client, message):
                 f_caption = clean_filename(files.file_name)
         if f_caption is None:
             f_caption = clean_filename(files.file_name)
+        f_caption = add_movielover_suffix(f_caption)
         btn = await stream_buttons(message.from_user.id, file_id)
         if files.file_type == 'video':
             msg = await client.send_video(
