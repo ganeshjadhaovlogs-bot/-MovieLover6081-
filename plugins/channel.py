@@ -463,7 +463,7 @@ async def _get_movie_artwork(movie_doc, base_name):
 
 
 async def _make_channel_thumbnail(image_url, title=None, year=None, genres=""):
-    """Download real artwork and resize proportionally; never crop or generate artwork."""
+    """Keep original artwork dimensions; make the upload canvas 16:9 without cropping."""
     if not image_url:
         return None
     try:
@@ -472,17 +472,33 @@ async def _make_channel_thumbnail(image_url, title=None, year=None, genres=""):
             async with session.get(image_url) as response:
                 response.raise_for_status()
                 raw = await response.read()
+
         with Image.open(BytesIO(raw)) as original:
-            # Keep the entire image visible and preserve its original aspect ratio.
             artwork = original.convert("RGB")
-            artwork.thumbnail((1280, 720), resample=getattr(Image, "Resampling", Image).LANCZOS)
+            width, height = artwork.size
+
+            # If the artwork is already 16:9, do not resize or crop it.
+            if width * 9 == height * 16:
+                output = artwork
+            else:
+                # Preserve every original pixel and extend only the shorter
+                # canvas dimension to achieve 16:9. No crop and no resampling.
+                if width / height > 16 / 9:
+                    canvas_height = (width * 9 + 15) // 16
+                    output = Image.new("RGB", (width, canvas_height), (0, 0, 0))
+                    output.paste(artwork, (0, (canvas_height - height) // 2))
+                else:
+                    canvas_width = (height * 16 + 8) // 9
+                    output = Image.new("RGB", (canvas_width, height), (0, 0, 0))
+                    output.paste(artwork, ((canvas_width - width) // 2, 0))
+
             image_file = BytesIO()
-            artwork.save(image_file, format="JPEG", quality=95, optimize=True)
-        image_file.name = "official_movie_artwork_full.jpg"
+            output.save(image_file, format="JPEG", quality=95, optimize=True)
+        image_file.name = "official_movie_artwork_16x9.jpg"
         image_file.seek(0)
         return image_file
     except Exception as e:
-        logger.warning("Could not download official artwork for %s: %s", title, e)
+        logger.warning("Could not prepare 16:9 artwork for %s: %s", title, e)
         return None
 
 async def send_movie_update(client, base_name):
