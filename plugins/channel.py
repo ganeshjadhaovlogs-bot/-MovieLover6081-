@@ -357,8 +357,8 @@ async def _process_with_lock(client, filename, caption, media_info, base_name, p
             "files": [file_data],
             "poster_url": details.get("poster_url"),
             "genres": genres,
-            "rating": details.get("rating", "N/A"),
-            "imdb_url": details.get("url", "")if not TMDB_POSTER or error_tmdb else details.get("tmdb_url"),
+            "rating": (imdb_details.get("rating") if imdb_details.get("rating") not in (None, "", "N/A") else None),
+            "imdb_url": imdb_details.get("url") or (f"https://www.imdb.com/title/{imdb_details.get('imdb_id')}/" if imdb_details.get("imdb_id") else ""),
             "year": details.get("year") or media_info["year"],
             "tag": media_info["tag"],
             "ott_platform": media_info["ott_platform"],
@@ -392,6 +392,36 @@ async def _process_with_lock(client, filename, caption, media_info, base_name, p
         )
         movie_doc["files"].append(file_data)
         schedule_update(client, base_name)
+
+async def _refresh_imdb_rating(movie_doc, base_name):
+    """Use IMDb's own rating and canonical title URL; never substitute TMDB score."""
+    try:
+        details = await get_movie_details(base_name) or {}
+        imdb_rating = details.get("rating")
+        imdb_url = details.get("url")
+        imdb_id = details.get("imdb_id")
+        if imdb_id and not imdb_url:
+            imdb_url = f"https://www.imdb.com/title/{imdb_id}/"
+        update_fields = {}
+        if imdb_rating not in (None, "", "N/A", "0", 0, "0.0"):
+            try:
+                numeric_rating = float(imdb_rating)
+                if 0 < numeric_rating <= 10:
+                    update_fields["rating"] = numeric_rating
+                    movie_doc["rating"] = numeric_rating
+            except (TypeError, ValueError):
+                pass
+        if imdb_url:
+            update_fields["imdb_url"] = imdb_url
+            movie_doc["imdb_url"] = imdb_url
+        if update_fields:
+            await db.movie_updates.update_one(
+                {"_id": base_name},
+                {"$set": update_fields}
+            )
+    except Exception as rating_error:
+        logger.warning("Could not refresh IMDb rating for %s: %s", base_name, rating_error)
+
 
 async def _get_movie_artwork(movie_doc, base_name):
     """Prefer IMDb artwork, then find an official online TMDB image. Never create artwork."""
@@ -469,6 +499,7 @@ async def send_movie_update(client, base_name):
             if not movie_doc:
                 return None
 
+            await _refresh_imdb_rating(movie_doc, base_name)
             text = generate_movie_message(movie_doc, base_name)
             buttons = InlineKeyboardMarkup([[
                 InlineKeyboardButton(
@@ -522,6 +553,7 @@ async def update_movie_message(client, base_name):
         if not movie_doc:
             return
 
+        await _refresh_imdb_rating(movie_doc, base_name)
         text = generate_movie_message(movie_doc, base_name)
         buttons = InlineKeyboardMarkup([[
             InlineKeyboardButton(
@@ -662,13 +694,12 @@ def generate_movie_message(movie_doc, base_name):
     quality_str = ", ".join(sorted(all_qualities)) if all_qualities else "N/A"
     language_str = ", ".join(sorted(all_languages)) if all_languages else "N/A"
     ott_str = ", ".join(sorted(all_ott_platforms)) if all_ott_platforms else "N/A"
-    rating=movie_doc.get("rating", "-")
+    rating = movie_doc.get("rating")
     try:
         r = float(rating)
+        rating_text = f'<a href="{movie_doc.get("imdb_url")}"><b>{r:.1f}/10</b></a>' if 0 < r <= 10 and movie_doc.get("imdb_url") else "Not Rated"
     except (TypeError, ValueError):
-        r = 0.0
-
-    rating_text = "-" if r == 0.0 else f"{r:.1f}/10"
+        rating_text = "Not Rated"
     year_val = str(movie_doc.get("year") or "")
     filename_display = base_name
     if year_val and filename_display.strip().endswith(year_val):
