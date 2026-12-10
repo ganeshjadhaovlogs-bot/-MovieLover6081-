@@ -50,14 +50,14 @@ def _format_movie_lover_caption(caption, filename):
 
     # Fix older/misplaced formats such as "movie.mkv MovieLover6081".
     text = re.sub(
-        r"(\\.[A-Za-z0-9]{2,8})\\s+MovieLover6081\\b",
-        r" MovieLover6081\\1",
+        r"(\.[A-Za-z0-9]{2,8})\s+MovieLover6081\b",
+        r" MovieLover6081\1",
         text,
         flags=re.IGNORECASE,
     )
 
     if "MovieLover6081" not in text:
-        text = f"{text}\\n<code>{branded_name}</code>"
+        text = f"{text}\n<code>{branded_name}</code>"
     return text
 
 
