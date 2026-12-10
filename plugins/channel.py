@@ -557,8 +557,12 @@ async def _make_channel_thumbnail(image_url, title=None, year=None, genres=""):
         image_file.seek(0)
         return image_file
     except Exception as e:
-        logger.warning("Could not prepare 16:9 artwork for %s: %s", title, e)
-        return None
+        logger.warning("Could not prepare official 16:9 artwork for %s: %s; generating fallback", title, e)
+        try:
+            return _create_fallback_thumbnail(title, year, genres)
+        except Exception as fallback_error:
+            logger.warning("Could not generate fallback thumbnail for %s: %s", title, fallback_error)
+            return None
 
 async def send_movie_update(client, base_name):
     max_retries = 3
