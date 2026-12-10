@@ -34,7 +34,7 @@ def _add_movie_lover_suffix(filename):
     if not filename:
         return filename
     stem, extension = os.path.splitext(filename)
-    stem = re.sub(r"\\s*MovieLover6081\\b", "", stem, flags=re.IGNORECASE).rstrip()
+    stem = re.sub(r"\s*MovieLover6081\b", "", stem, flags=re.IGNORECASE).rstrip()
     return f"{stem} MovieLover6081{extension}"
 
 
@@ -43,22 +43,18 @@ def _format_movie_lover_caption(caption, filename):
     raw_name = str(filename or "")
     _, extension = os.path.splitext(raw_name)
     if not extension:
-        # Some database filenames are stored with the extension separated by a space.
-        match = re.search(r"\\.([A-Za-z0-9]{2,8})$", raw_name)
+        match = re.search(r"\.([A-Za-z0-9]{2,8})$", raw_name)
         if match:
             extension = "." + match.group(1)
         else:
-            match = re.search(r"(?:^|\\s)([A-Za-z0-9]{2,8})$", raw_name)
+            match = re.search(r"(?:^|\s)([A-Za-z0-9]{2,8})$", raw_name)
             extension = "." + match.group(1) if match else ""
 
-    branded_name = _add_movie_lover_suffix(clean_filename(raw_name) if raw_name else raw_name)
-    text = str(caption) if caption else branded_name
-
-    # Remove every misplaced/duplicate brand marker, then normalize a trailing extension.
-    text = re.sub(r"\\s*MovieLover6081\\b", "", text, flags=re.IGNORECASE).rstrip()
+    text = str(caption) if caption else clean_filename(raw_name)
+    text = re.sub(r"\s*MovieLover6081\b", "", text, flags=re.IGNORECASE).rstrip()
     if extension:
         ext = re.escape(extension.lstrip("."))
-        text = re.sub(rf"(?:\\s+|\\.){ext}$", "", text, flags=re.IGNORECASE).rstrip()
+        text = re.sub(rf"(?:\s+|\.){ext}$", "", text, flags=re.IGNORECASE).rstrip()
         text = f"{text} MovieLover6081{extension}"
     else:
         text = f"{text} MovieLover6081"
