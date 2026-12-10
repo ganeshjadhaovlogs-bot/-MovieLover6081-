@@ -1742,7 +1742,7 @@ async def auto_filter(client, msg, spoll=False):
         if message.chat.type == enums.ChatType.PRIVATE:
             imdb = None
             cap = (
-                f"<b>🎬 Files found for: <code>{search}</code>\\n\\n"
+                f"<b>🎬 Files found for: <code>{search}</code>\n\n"
                 f"👇 Select a quality, language, or season below.</b>"
             )
 
