@@ -426,7 +426,7 @@ async def _refresh_imdb_rating(movie_doc, base_name):
 
 
 async def _get_movie_artwork(movie_doc, base_name):
-    """Use an English/neutral landscape backdrop for channel thumbnails; never use portrait posters."""
+    """Prefer an English/neutral landscape backdrop; the thumbnail builder creates a fallback if absent."""
     backdrop_url = movie_doc.get("backdrop_url")
     if backdrop_url:
         logger.info("Using saved landscape backdrop for %s", base_name)
@@ -448,14 +448,83 @@ async def _get_movie_artwork(movie_doc, base_name):
     except Exception as artwork_error:
         logger.warning("Backdrop lookup failed for %s: %s", base_name, artwork_error)
 
-    logger.warning("No English/neutral landscape backdrop found for %s; posting without a thumbnail", base_name)
+    logger.warning("No landscape backdrop found for %s; a branded 16:9 fallback will be generated", base_name)
     return None
 
 
+def _create_fallback_thumbnail(title=None, year=None, genres=""):
+    """Create a branded 1280x720 MovieLover6081 graphic when no official backdrop exists."""
+    from PIL import ImageDraw, ImageFont
+
+    width, height = 1280, 720
+    image = Image.new("RGB", (width, height), (10, 14, 28))
+    draw = ImageDraw.Draw(image)
+
+    # Subtle dark gradient and restrained decorative geometry.
+    for y in range(height):
+        shade = int(10 + (y / height) * 17)
+        draw.line((0, y, width, y), fill=(shade, shade + 3, shade + 15))
+    draw.rectangle((64, 64, width - 64, height - 64), outline=(190, 35, 55), width=4)
+    draw.rectangle((64, 64, 82, height - 64), fill=(220, 35, 55))
+
+    try:
+        font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+        title_font = ImageFont.truetype(font_path, 66)
+        label_font = ImageFont.truetype(font_path, 30)
+        small_font = ImageFont.truetype(font_path, 25)
+    except OSError:
+        title_font = ImageFont.load_default()
+        label_font = ImageFont.load_default()
+        small_font = ImageFont.load_default()
+
+    clean_title = re.sub(r"\s+", " ", str(title or "MOVIE")).strip().upper()
+    # Wrap title into centered lines that fit the 16:9 canvas.
+    words = clean_title.split()
+    wrapped, current = [], ""
+    for word in words:
+        candidate = f"{current} {word}".strip()
+        if draw.textbbox((0, 0), candidate, font=title_font)[2] <= width - 220:
+            current = candidate
+        else:
+            if current:
+                wrapped.append(current)
+            current = word
+    if current:
+        wrapped.append(current)
+    wrapped = wrapped[:3] or ["MOVIE"]
+
+    line_heights = [draw.textbbox((0, 0), line, font=title_font)[3] for line in wrapped]
+    title_height = sum(line_heights) + (len(wrapped) - 1) * 18
+    start_y = (height - title_height) // 2 - 25
+    for line, line_height in zip(wrapped, line_heights):
+        box = draw.textbbox((0, 0), line, font=title_font)
+        draw.text(((width - (box[2] - box[0])) // 2, start_y), line, font=title_font, fill=(255, 255, 255))
+        start_y += line_height + 18
+
+    details = " • ".join(str(value).strip() for value in (year, genres) if value and str(value).strip() and str(value).strip().upper() != "N/A")
+    if details:
+        box = draw.textbbox((0, 0), details, font=small_font)
+        draw.text(((width - (box[2] - box[0])) // 2, 555), details, font=small_font, fill=(190, 198, 215))
+    brand = "MOVIELOVER6081"
+    box = draw.textbbox((0, 0), brand, font=label_font)
+    draw.text(((width - (box[2] - box[0])) // 2, 620), brand, font=label_font, fill=(245, 65, 80))
+
+    output = BytesIO()
+    image.save(output, format="JPEG", quality=92, optimize=True)
+    output.name = "movielover6081_fallback_16x9.jpg"
+    output.seek(0)
+    return output
+
+
 async def _make_channel_thumbnail(image_url, title=None, year=None, genres=""):
-    """Keep original artwork dimensions; make the upload canvas 16:9 without cropping."""
+    """Use official landscape artwork, or generate a branded 16:9 fallback without cropping."""
     if not image_url:
-        return None
+        try:
+            logger.info("Generating branded fallback thumbnail for %s", title)
+            return _create_fallback_thumbnail(title, year, genres)
+        except Exception as fallback_error:
+            logger.warning("Could not generate fallback thumbnail for %s: %s", title, fallback_error)
+            return None
     try:
         timeout = aiohttp.ClientTimeout(total=25)
         async with aiohttp.ClientSession(timeout=timeout) as session:
