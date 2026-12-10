@@ -432,14 +432,14 @@ async def get_movie_detailsx(query, id=False, file=None):
     backdrops = data.get('images', {}).get('backdrops', {})
     original_language = data.get('images', {}).get('original_language')
     backdrop_url = None
-    # Prefer English/original-language images, then any available backdrop.
-    # TMDB often tags landscape artwork with another language, so checking only
-    # a few language buckets can incorrectly make an available backdrop look missing.
-    for key in ('en', original_language, 'xx', 'no_lang', 'all'):
-        if key and backdrops.get(key):
+    # Channel thumbnails should use English or language-neutral backdrops only.
+    # Prefer English artwork, then text-free/untagged artwork; never choose a
+    # backdrop tagged with another spoken language.
+    for key in ('en', 'xx', 'no_lang'):
+        if backdrops.get(key):
             backdrop_url = backdrops[key][0]
             break
-    # Keep TMDB's original-resolution URL for the channel's HD 16:9 thumbnail.
+    # Keep the original-resolution landscape image for the 16:9 channel thumbnail.
     details['backdrop_url'] = backdrop_url
 
     return details
