@@ -463,7 +463,7 @@ async def _get_movie_artwork(movie_doc, base_name):
 
 
 async def _make_channel_thumbnail(image_url, title=None, year=None, genres=""):
-    """Download and pass through real artwork only; never generate or pad a thumbnail."""
+    """Download real artwork and resize proportionally; never crop or generate artwork."""
     if not image_url:
         return None
     try:
@@ -473,18 +473,12 @@ async def _make_channel_thumbnail(image_url, title=None, year=None, genres=""):
                 response.raise_for_status()
                 raw = await response.read()
         with Image.open(BytesIO(raw)) as original:
-            # Enforce an exact 16:9 channel image using the real IMDb/TMDB artwork.
-            # A true 16:9 source remains visually unchanged; other ratios are
-            # center-cropped, never padded with generated backgrounds or graphics.
-            artwork = ImageOps.fit(
-                original.convert("RGB"),
-                (1280, 720),
-                method=getattr(Image, "Resampling", Image).LANCZOS,
-                centering=(0.5, 0.5)
-            )
+            # Keep the entire image visible and preserve its original aspect ratio.
+            artwork = original.convert("RGB")
+            artwork.thumbnail((1280, 720), resample=getattr(Image, "Resampling", Image).LANCZOS)
             image_file = BytesIO()
             artwork.save(image_file, format="JPEG", quality=95, optimize=True)
-        image_file.name = "official_movie_artwork_16x9.jpg"
+        image_file.name = "official_movie_artwork_full.jpg"
         image_file.seek(0)
         return image_file
     except Exception as e:
