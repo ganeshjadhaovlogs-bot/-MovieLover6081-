@@ -697,9 +697,9 @@ def generate_movie_message(movie_doc, base_name):
     rating = movie_doc.get("rating")
     try:
         r = float(rating)
-        rating_text = f'<a href="{movie_doc.get("imdb_url")}"><b>{r:.1f}/10</b></a>' if 0 < r <= 10 and movie_doc.get("imdb_url") else "Not Rated"
+        rating_text = f'<a href="{movie_doc.get("imdb_url")}"><b>{r:.1f}/10</b></a>' if 0 < r <= 10 and movie_doc.get("imdb_url") else "N/A"
     except (TypeError, ValueError):
-        rating_text = "Not Rated"
+        rating_text = "N/A"
     year_val = str(movie_doc.get("year") or "")
     filename_display = base_name
     if year_val and filename_display.strip().endswith(year_val):
