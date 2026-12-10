@@ -3,6 +3,7 @@ import asyncio
 import aiohttp
 import warnings
 import logging
+import os
 from io import BytesIO
 from datetime import datetime
 from difflib import SequenceMatcher
@@ -19,7 +20,9 @@ warnings.simplefilter("ignore", Image.DecompressionBombWarning)
 #TMDB API ADDED BY @Bharath_boy
 
 # --- TMDB Configuration ---
-TMDB_BEARER_TOKEN = 'eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiI2ZGU3YTIyZGU1YjE5YTFjNmUyZGU5ZWEyMzE2ZmQxMCIsIm5iZiI6MTc0NTMyMjQ2Mi41MzMsInN1YiI6IjY4MDc4MWRlYzVjODAzNWZiMDhhNjExNCIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.rMMJ2-PBIv8Y7ybxPIEpIlzTEXzuwrm9ruKxAUCAsbw'
+# Store the TMDB v4 Read Access Token in Render as TMDB_BEARER_TOKEN.
+# Never hardcode credentials in the repository.
+TMDB_BEARER_TOKEN = os.environ.get("TMDB_BEARER_TOKEN", "").strip()
 TMDB_BASE_URL = 'https://api.themoviedb.org/3'
 TMDB_IMAGE_BASE_URL = 'https://image.tmdb.org/t/p/original'
 MIN_RUNTIME = 40
@@ -97,13 +100,19 @@ async def _tmdb_get(path, params=None, api_key=None):
     _params = params.copy() if params else {}
     _headers = {}
 
-    if api_key:
-        _params['api_key'] = api_key
-    elif TMDB_BEARER_TOKEN:
+    # TMDB v4 Read Access Tokens are JWTs and must be sent as Bearer
+    # authorization, never as the v3 api_key query parameter.
+    bearer_token = TMDB_BEARER_TOKEN or (
+        api_key if api_key and api_key.count(".") == 2 else ""
+    )
+    if bearer_token:
         _headers = {
-            'Authorization': f'Bearer {TMDB_BEARER_TOKEN}',
+            'Authorization': f'Bearer {bearer_token}',
             'Content-Type': 'application/json;charset=utf-8'
         }
+    elif api_key:
+        # A TMDB v3 API key is sent using the api_key query parameter.
+        _params['api_key'] = api_key
 
     session = await get_session()
     async with session.get(url, params=_params, headers=_headers, ssl=False) as resp:
