@@ -304,16 +304,30 @@ async def _process_with_lock(client, filename, caption, media_info, base_name, p
     if not movie_doc:
         # Keep TMDB as the metadata source when enabled, but always prefer
         # the actual IMDb cover image for the channel thumbnail.
+        # Metadata providers are external and can return malformed data.
+        # Never let an IMDb parser/Pydantic error prevent saving or announcing a file.
+        details = {}
         if TMDB_POSTER:
-            details = await get_movie_detailsx(base_name)
-            if not details or details.get("error") or (not details.get("poster_url") and not details.get("backdrop_url")):
-                error_tmdb=True
-                logger.info("TMDB metadata unavailable; falling back to IMDb details")
-                details = await get_movie_details(base_name) or {}
-        else:
-            details = await get_movie_details(base_name) or {}
+            try:
+                details = await get_movie_detailsx(base_name) or {}
+            except Exception as metadata_error:
+                error_tmdb = True
+                logger.warning("TMDB/IMDb metadata lookup failed for %s: %s", base_name, metadata_error)
 
-        imdb_details = await get_movie_details(base_name) or {}
+        if not details or details.get("error") or (not details.get("poster_url") and not details.get("backdrop_url")):
+            error_tmdb = True
+            logger.info("TMDB metadata unavailable; trying IMDb details safely")
+            try:
+                details = await get_movie_details(base_name) or details or {}
+            except Exception as metadata_error:
+                logger.warning("IMDb metadata lookup failed for %s; continuing without IMDb metadata: %s", base_name, metadata_error)
+                details = details or {}
+
+        try:
+            imdb_details = await get_movie_details(base_name) or {}
+        except Exception as metadata_error:
+            logger.warning("IMDb details unavailable for %s; channel post will continue: %s", base_name, metadata_error)
+            imdb_details = {}
         imdb_poster_url = imdb_details.get("poster_url") or imdb_details.get("poster")
         if imdb_poster_url:
             details["poster_url"] = imdb_poster_url
