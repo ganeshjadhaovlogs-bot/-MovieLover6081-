@@ -13,7 +13,7 @@ from info import CHANNELS, MOVIE_UPDATE_CHANNEL, LINK_PREVIEW, ABOVE_PREVIEW, BA
 from Script import script
 from database.ia_filterdb import save_file
 from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton, LinkPreviewOptions, InputMediaPhoto
-from utils import temp
+from utils import temp, format_runtime
 from pymongo.errors import PyMongoError, DuplicateKeyError
 from pyrogram.errors import MessageIdInvalid, MessageNotModified, FloodWait
 from typing import Optional, Tuple
@@ -362,7 +362,7 @@ async def _process_with_lock(client, filename, caption, media_info, base_name, p
             "rating": (imdb_details.get("rating") if imdb_details.get("rating") not in (None, "", "N/A") else None),
             "imdb_url": imdb_details.get("url") or (f"https://www.imdb.com/title/{imdb_details.get('imdb_id')}/" if imdb_details.get("imdb_id") else ""),
             "year": details.get("year") or media_info["year"],
-            "runtime": details.get("runtime") or imdb_details.get("runtime"),
+            "runtime": format_runtime(details.get("runtime") or imdb_details.get("runtime")),
             "tag": media_info["tag"],
             "ott_platform": media_info["ott_platform"],
             "message_id": None,
@@ -566,26 +566,27 @@ async def _make_channel_thumbnail(image_url, title=None, year=None, genres=""):
             return None
 
 async def _ensure_movie_runtime(movie_doc, base_name):
-    """Fill runtime for older announcements that were saved before runtime was stored."""
+    """Fill missing runtime and normalize stored values for channel announcements."""
     runtime = movie_doc.get("runtime")
-    if runtime and str(runtime).strip().upper() not in ("N/A", "NONE"):
-        return runtime
+    if not runtime or str(runtime).strip().upper() in ("N/A", "NONE"):
+        try:
+            details = await get_movie_detailsx(base_name) or {}
+            runtime = details.get("runtime")
+            if not runtime:
+                imdb_details = await get_movie_details(base_name) or {}
+                runtime = imdb_details.get("runtime")
+        except Exception as runtime_error:
+            logger.warning("Could not fetch runtime for %s: %s", base_name, runtime_error)
+    formatted_runtime = format_runtime(runtime)
+    movie_doc["runtime"] = formatted_runtime
     try:
-        details = await get_movie_detailsx(base_name) or {}
-        runtime = details.get("runtime")
-        if not runtime:
-            imdb_details = await get_movie_details(base_name) or {}
-            runtime = imdb_details.get("runtime")
-        if runtime:
-            movie_doc["runtime"] = str(runtime).strip()
-            await db.movie_updates.update_one(
-                {"_id": base_name},
-                {"$set": {"runtime": movie_doc["runtime"]}}
-            )
-            return movie_doc["runtime"]
-    except Exception as runtime_error:
-        logger.warning("Could not fetch runtime for %s: %s", base_name, runtime_error)
-    return "N/A"
+        await db.movie_updates.update_one(
+            {"_id": base_name},
+            {"$set": {"runtime": formatted_runtime}}
+        )
+    except Exception as save_error:
+        logger.warning("Could not save formatted runtime for %s: %s", base_name, save_error)
+    return formatted_runtime
 
 
 async def send_movie_update(client, base_name):
@@ -795,7 +796,7 @@ def generate_movie_message(movie_doc, base_name):
     quality_str = ", ".join(sorted(all_qualities)) if all_qualities else "N/A"
     language_str = ", ".join(sorted(all_languages)) if all_languages else "N/A"
     ott_str = ", ".join(sorted(all_ott_platforms)) if all_ott_platforms else "N/A"
-    runtime = str(movie_doc.get("runtime") or "N/A").strip()
+    runtime = format_runtime(movie_doc.get("runtime"))
     rating = movie_doc.get("rating")
     try:
         r = float(rating)
