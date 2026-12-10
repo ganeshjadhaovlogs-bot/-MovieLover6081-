@@ -483,7 +483,7 @@ async def start(client, message):
                     except Exception as e:
                         logger.warning("Failed to format caption: %s", e)
                         # Keep the configured caption template, including its Powered By footer.
-                f_caption = f"<code>{title}</code>"
+                f_caption = f_caption or f"<code>{title}</code>"
                 await msg.edit_caption(f_caption, reply_markup=InlineKeyboardMarkup(btn))
                 k = await msg.reply(script.DEL_MSG.format(get_time(DELETE_TIME)), parse_mode=enums.ParseMode.HTML)
                 await asyncio.sleep(DELETE_TIME)
@@ -512,7 +512,7 @@ async def start(client, message):
                 f_caption = clean_filename(files.file_name)
         if f_caption is None:
             f_caption = clean_filename(files.file_name)
-        f_caption = f"<code>{title}</code>"
+        f_caption = f_caption or f"<code>{title}</code>"
         btn = await stream_buttons(message.from_user.id, file_id)
         if files.file_type == 'video':
             msg = await client.send_video(
