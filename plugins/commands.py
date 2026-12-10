@@ -38,6 +38,29 @@ def _add_movie_lover_suffix(filename):
         return filename
     return f"{stem} MovieLover6081{extension}"
 
+
+def _format_movie_lover_caption(caption, filename):
+    """Ensure the delivered caption shows MovieLover6081 immediately before the extension."""
+    branded_name = _add_movie_lover_suffix(clean_filename(filename) if filename else filename)
+    original_name = clean_filename(filename) if filename else filename
+    text = str(caption) if caption else f"<code>{branded_name}</code>"
+
+    if original_name and original_name in text:
+        text = text.replace(original_name, branded_name)
+
+    # Fix older/misplaced formats such as "movie.mkv MovieLover6081".
+    text = re.sub(
+        r"(\\.[A-Za-z0-9]{2,8})\\s+MovieLover6081\\b",
+        r" MovieLover6081\\1",
+        text,
+        flags=re.IGNORECASE,
+    )
+
+    if "MovieLover6081" not in text:
+        text = f"{text}\\n<code>{branded_name}</code>"
+    return text
+
+
 BATCH_FILES = {}
 REQUEST_INVITE_LINK_CACHE: dict[int, str] = {}
 
@@ -401,8 +424,7 @@ async def start(client, message):
                         except Exception as e:
                             logger.warning("Failed to format caption: %s", e)
                             f_caption = clean_filename(files1.file_name)
-                    if f_caption is None:
-                        f_caption = f"{clean_filename(files1.file_name)}"
+                    f_caption = _format_movie_lover_caption(f_caption, files1.file_name)
                     btn = await stream_buttons(message.from_user.id, file_id)
                     if files1.file_type == 'video':
                         msg = await client.send_video(
@@ -477,6 +499,7 @@ async def start(client, message):
                     except Exception as e:
                         logger.warning("Failed to format caption: %s", e)
                         f_caption = f"<code>{title}</code>"
+                f_caption = _format_movie_lover_caption(f_caption, file.file_name)
                 await msg.edit_caption(f_caption, reply_markup=InlineKeyboardMarkup(btn))
                 k = await msg.reply(script.DEL_MSG.format(get_time(DELETE_TIME)), parse_mode=enums.ParseMode.HTML)
                 await asyncio.sleep(DELETE_TIME)
@@ -503,8 +526,7 @@ async def start(client, message):
             except Exception as e:
                 logger.warning("Failed to format caption: %s", e)
                 f_caption = clean_filename(files.file_name)
-        if f_caption is None:
-            f_caption = clean_filename(files.file_name)
+        f_caption = _format_movie_lover_caption(f_caption, files.file_name)
         btn = await stream_buttons(message.from_user.id, file_id)
         if files.file_type == 'video':
             msg = await client.send_video(
