@@ -33,7 +33,7 @@ def add_movielover_suffix(caption):
     """Place MovieLover6081 immediately before each MKV extension."""
     if not caption:
         return caption
-    return re.sub(r"(?i)(?<!MovieLover6081)\\.mkv\\b", " MovieLover6081.mkv", str(caption))
+    return re.sub(r"(?i)(?<!MovieLover6081)\.mkv\b", " MovieLover6081.mkv", str(caption))
 
 BATCH_FILES = {}
 REQUEST_INVITE_LINK_CACHE: dict[int, str] = {}
