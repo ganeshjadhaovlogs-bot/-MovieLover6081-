@@ -408,7 +408,7 @@ async def start(client, message):
                             f_caption = clean_filename(files1.file_name)
                     if f_caption is None:
                         f_caption = f"{clean_filename(files1.file_name)}"
-                    f_caption = f"<code>{title}</code>"
+                    # Keep the configured caption template, including its Powered By footer.
                     btn = await stream_buttons(message.from_user.id, file_id)
                     if files1.file_type == 'video':
                         msg = await client.send_video(
@@ -474,7 +474,7 @@ async def start(client, message):
                 file = getattr(msg, filetype.value)
                 title = add_movielover_suffix(clean_filename(file.file_name))
                 size=get_size(file.file_size)
-                f_caption = f"<code>{title}</code>"
+                # Keep the configured caption template, including its Powered By footer.
                 settings = await get_settings(int(grp_id))
                 DREAMX_CAPTION = settings.get('caption', CUSTOM_FILE_CAPTION)
                 if DREAMX_CAPTION:
@@ -482,7 +482,7 @@ async def start(client, message):
                         f_caption=DREAMX_CAPTION.format(file_name= '' if title is None else title, file_size='' if size is None else size, file_caption='')
                     except Exception as e:
                         logger.warning("Failed to format caption: %s", e)
-                        f_caption = f"<code>{title}</code>"
+                        # Keep the configured caption template, including its Powered By footer.
                 f_caption = f"<code>{title}</code>"
                 await msg.edit_caption(f_caption, reply_markup=InlineKeyboardMarkup(btn))
                 k = await msg.reply(script.DEL_MSG.format(get_time(DELETE_TIME)), parse_mode=enums.ParseMode.HTML)
