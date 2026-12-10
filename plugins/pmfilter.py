@@ -1738,6 +1738,14 @@ async def auto_filter(client, msg, spoll=False):
 
                     for idx, file in enumerate(files, start=1):
                         cap += f"<b>\n{idx}. <a href='https://telegram.me/{temp.U_NAME}?start=file_{message.chat.id}_{file.file_id}'>[{get_size(file.file_size)}] {clean_filename(file.file_name)}\n</a></b>"
+        # In private chats, show only the file-selection controls, not the movie poster/details card.
+        if message.chat.type == enums.ChatType.PRIVATE:
+            imdb = None
+            cap = (
+                f"<b>🎬 Files found for: <code>{search}</code>\\n\\n"
+                f"👇 Select a quality, language, or season below.</b>"
+            )
+
         sent = None
         try:
             if imdb and imdb.get('poster'):
