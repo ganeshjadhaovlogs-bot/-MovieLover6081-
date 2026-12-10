@@ -32,13 +32,13 @@ def format_runtime(value):
         return "N/A"
 
     # Keep already formatted hour/minute values readable.
-    hour_match = re.search(r"(\\d+)\\s*h(?:ours?)?", text)
-    minute_match = re.search(r"(\\d+)\\s*m(?:in(?:utes?)?)?", text)
+    hour_match = re.search(r"(\d+)\s*h(?:ours?)?", text)
+    minute_match = re.search(r"(\d+)\s*m(?:in(?:utes?)?)?", text)
     if hour_match:
         hours = int(hour_match.group(1))
         minutes = int(minute_match.group(1)) if minute_match else 0
     else:
-        number = re.search(r"\\d+", text)
+        number = re.search(r"\d+", text)
         if not number:
             return "N/A"
         total_minutes = int(number.group())
