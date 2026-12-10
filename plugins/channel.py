@@ -362,6 +362,7 @@ async def _process_with_lock(client, filename, caption, media_info, base_name, p
             "rating": (imdb_details.get("rating") if imdb_details.get("rating") not in (None, "", "N/A") else None),
             "imdb_url": imdb_details.get("url") or (f"https://www.imdb.com/title/{imdb_details.get('imdb_id')}/" if imdb_details.get("imdb_id") else ""),
             "year": details.get("year") or media_info["year"],
+            "runtime": details.get("runtime") or imdb_details.get("runtime"),
             "tag": media_info["tag"],
             "ott_platform": media_info["ott_platform"],
             "message_id": None,
@@ -564,6 +565,29 @@ async def _make_channel_thumbnail(image_url, title=None, year=None, genres=""):
             logger.warning("Could not generate fallback thumbnail for %s: %s", title, fallback_error)
             return None
 
+async def _ensure_movie_runtime(movie_doc, base_name):
+    """Fill runtime for older announcements that were saved before runtime was stored."""
+    runtime = movie_doc.get("runtime")
+    if runtime and str(runtime).strip().upper() not in ("N/A", "NONE"):
+        return runtime
+    try:
+        details = await get_movie_detailsx(base_name) or {}
+        runtime = details.get("runtime")
+        if not runtime:
+            imdb_details = await get_movie_details(base_name) or {}
+            runtime = imdb_details.get("runtime")
+        if runtime:
+            movie_doc["runtime"] = str(runtime).strip()
+            await db.movie_updates.update_one(
+                {"_id": base_name},
+                {"$set": {"runtime": movie_doc["runtime"]}}
+            )
+            return movie_doc["runtime"]
+    except Exception as runtime_error:
+        logger.warning("Could not fetch runtime for %s: %s", base_name, runtime_error)
+    return "N/A"
+
+
 async def send_movie_update(client, base_name):
     max_retries = 3
     for attempt in range(max_retries):
@@ -572,6 +596,7 @@ async def send_movie_update(client, base_name):
             if not movie_doc:
                 return None
 
+            await _ensure_movie_runtime(movie_doc, base_name)
             await _refresh_imdb_rating(movie_doc, base_name)
             text = generate_movie_message(movie_doc, base_name)
             buttons = InlineKeyboardMarkup([[
@@ -626,6 +651,7 @@ async def update_movie_message(client, base_name):
         if not movie_doc:
             return
 
+        await _ensure_movie_runtime(movie_doc, base_name)
         await _refresh_imdb_rating(movie_doc, base_name)
         text = generate_movie_message(movie_doc, base_name)
         buttons = InlineKeyboardMarkup([[
@@ -769,6 +795,7 @@ def generate_movie_message(movie_doc, base_name):
     quality_str = ", ".join(sorted(all_qualities)) if all_qualities else "N/A"
     language_str = ", ".join(sorted(all_languages)) if all_languages else "N/A"
     ott_str = ", ".join(sorted(all_ott_platforms)) if all_ott_platforms else "N/A"
+    runtime = str(movie_doc.get("runtime") or "N/A").strip()
     rating = movie_doc.get("rating")
     try:
         r = float(rating)
@@ -787,6 +814,7 @@ def generate_movie_message(movie_doc, base_name):
         year=year_val,
         genres=genres,
         ott=ott_str,
+        runtime=runtime,
         quality=quality_str,
         language=language_str,
         episodes=epi_block,
