@@ -1738,12 +1738,18 @@ async def auto_filter(client, msg, spoll=False):
 
                     for idx, file in enumerate(files, start=1):
                         cap += f"<b>\n{idx}. <a href='https://telegram.me/{temp.U_NAME}?start=file_{message.chat.id}_{file.file_id}'>[{get_size(file.file_size)}] {clean_filename(file.file_name)}\n</a></b>"
-        # In private chats, show only the file-selection controls, not the movie poster/details card.
+        # In private chats, hide the movie poster/details card but keep the standard file-result caption.
         if message.chat.type == enums.ChatType.PRIVATE:
             imdb = None
+            temp.IMDB_CAP[message.from_user.id] = None
             cap = (
-                f"<b>🎬 Files found for: <code>{search}</code>\n\n"
-                f"👇 Select a quality, language, or season below.</b>"
+                f"<b>🏷 ᴛɪᴛʟᴇ : <code>{search}</code>\n"
+                f"🧱 ᴛᴏᴛᴀʟ ꜰɪʟᴇꜱ : <code>{total_results}</code>\n"
+                f"⏰ ʀᴇsᴜʟᴛ ɪɴ : <code>{remaining_seconds} Sᴇᴄᴏɴᴅs</code>\n\n"
+                f"📝 ʀᴇǫᴜᴇsᴛᴇᴅ ʙʏ : {message.from_user.mention}\n"
+                f"⚜️ ᴘᴏᴡᴇʀᴇᴅ ʙʏ : ⚡ {message.chat.title or temp.B_LINK or 'ᴅʀᴇᴀᴍxʙᴏᴛᴢ'} 🔍\n\n"
+                f"<u>Your Requested Files Are Here</u>\n\n"
+                f"</b>"
             )
 
         sent = None
