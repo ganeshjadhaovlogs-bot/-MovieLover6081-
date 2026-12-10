@@ -668,7 +668,7 @@ def generate_movie_message(movie_doc, base_name):
     except (TypeError, ValueError):
         r = 0.0
 
-    rating_text = "-" if r == 0.0 else str(rating)
+    rating_text = "-" if r == 0.0 else f"{r:.1f}/10"
     year_val = str(movie_doc.get("year") or "")
     filename_display = base_name
     if year_val and filename_display.strip().endswith(year_val):
