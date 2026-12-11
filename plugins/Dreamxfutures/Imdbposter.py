@@ -1,5 +1,4 @@
 import re
-import json
 import asyncio
 import aiohttp
 import warnings
@@ -289,45 +288,6 @@ async def _fetch_tmdb_data(query: str, api_key=None):
 
     return output_data
 
-async def _fetch_imdb_page_rating(imdb_id):
-    """Read the published aggregate rating from the exact IMDb title page."""
-    if not imdb_id:
-        return None
-    imdb_id = str(imdb_id).strip()
-    if not imdb_id.startswith("tt"):
-        imdb_id = f"tt{imdb_id}"
-    url = f"https://www.imdb.com/title/{imdb_id}/"
-    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36", "Accept-Language": "en-US,en;q=0.9"}
-    try:
-        timeout = aiohttp.ClientTimeout(total=12)
-        async with aiohttp.ClientSession(timeout=timeout, headers=headers) as session:
-            async with session.get(url, allow_redirects=True) as response:
-                if response.status != 200:
-                    return None
-                page = await response.text()
-        for raw in re.findall(r"<script[^>]*type=['\"]application/ld\+json['\"][^>]*>(.*?)</script>", page, re.I | re.S):
-            try:
-                data = json.loads(raw.strip())
-            except (TypeError, ValueError):
-                continue
-            objects = data if isinstance(data, list) else [data]
-            for item in objects:
-                if not isinstance(item, dict):
-                    continue
-                aggregate = item.get("aggregateRating")
-                if not isinstance(aggregate, dict) and isinstance(item.get("mainEntity"), dict):
-                    aggregate = item["mainEntity"].get("aggregateRating")
-                if isinstance(aggregate, dict):
-                    try:
-                        value = float(aggregate.get("ratingValue"))
-                        if 0 < value <= 10:
-                            return value
-                    except (TypeError, ValueError):
-                        pass
-    except Exception as error:
-        logger.debug("IMDb page rating lookup failed for %s: %s", imdb_id, error)
-    return None
-
 
 async def get_movie_details(query, bulk=False, id=False, file=None):
     if not id:
@@ -373,7 +333,7 @@ async def get_movie_details(query, bulk=False, id=False, file=None):
     else:
         movieid_str = query
 
-    movie = await asyncio.to_thread(imdb.get_movie, movieid_str, info=['main'])
+    movie = await asyncio.to_thread(imdb.get_movie, movieid_str)
     if not movie:
         return None
 
@@ -390,16 +350,6 @@ async def get_movie_details(query, bulk=False, id=False, file=None):
     imdb_id = movie.imdb_id
     if not imdb_id.startswith("tt"):
         imdb_id = f"tt{imdb_id}"
-    page_rating = await _fetch_imdb_page_rating(imdb_id)
-    raw_rating = page_rating if page_rating is not None else getattr(movie, "rating", None)
-    try:
-        rating_value = float(raw_rating)
-        if not 0 < rating_value <= 10:
-            rating_value = None
-        else:
-            rating_value = round(rating_value, 1)
-    except (TypeError, ValueError):
-        rating_value = None
     return {
         'title': movie.title,
         'votes': movie.votes,
@@ -432,8 +382,8 @@ async def get_movie_details(query, bulk=False, id=False, file=None):
         'poster': movie.cover_url,
         'poster_url': movie.cover_url.split("._V1_")[0] + "._V1_SX1280.jpg" if movie.cover_url and "._V1_" in movie.cover_url else movie.cover_url,
         'plot': plot,
-        'rating': rating_value,
-        "url": f"https://www.imdb.com/title/{imdb_id}/"
+        'rating': str(movie.rating),
+        "url": movie.url or f"https://www.imdb.com/title/{imdb_id}"
     }
 
 
