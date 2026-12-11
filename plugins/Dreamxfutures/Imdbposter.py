@@ -310,7 +310,7 @@ async def _fetch_imdb_page_rating(imdb_id):
                     return None
                 page = await response.text()
         # IMDb embeds its page's own aggregateRating in JSON-LD.
-        for raw in re.findall(r"<script[^>]+type=['\"]application/ld\\+json['\"][^>]*>(.*?)</script>", page, re.I | re.S):
+        for raw in re.findall(r"<script[^>]+type=['\"]application/ld\+json['\"][^>]*>(.*?)</script>", page, re.I | re.S):
             try:
                 data = json.loads(raw.strip())
             except (TypeError, ValueError):
