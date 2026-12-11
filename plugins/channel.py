@@ -411,36 +411,31 @@ async def _process_with_lock(client, filename, caption, media_info, base_name, p
         schedule_update(client, base_name)
 
 async def _refresh_imdb_rating(movie_doc, base_name):
-    """Keep the displayed IMDb score and clickable IMDb title ID in sync."""
+    """Use IMDb's own rating and canonical title URL; never substitute TMDB score."""
     try:
-        details = await get_movie_details(base_name)
-        if not details:
-            return
-        imdb_id = details.get("imdb_id")
-        imdb_url = f"https://www.imdb.com/title/{imdb_id}/" if imdb_id else details.get("url")
+        details = await get_movie_details(base_name) or {}
         imdb_rating = details.get("rating")
-        numeric_rating = None
-        try:
-            value = float(imdb_rating)
-            if 0 < value <= 10:
-                numeric_rating = round(value, 1)
-        except (TypeError, ValueError):
-            pass
-
-        # Clear an old score when this exact IMDb title has no published rating;
-        # never leave a stale score linked to a different title.
-        update_fields = {"rating": numeric_rating}
-        movie_doc["rating"] = numeric_rating
+        imdb_url = details.get("url")
+        imdb_id = details.get("imdb_id")
+        if imdb_id and not imdb_url:
+            imdb_url = f"https://www.imdb.com/title/{imdb_id}/"
+        update_fields = {}
+        if imdb_rating not in (None, "", "N/A", "0", 0, "0.0"):
+            try:
+                numeric_rating = float(imdb_rating)
+                if 0 < numeric_rating <= 10:
+                    update_fields["rating"] = numeric_rating
+                    movie_doc["rating"] = numeric_rating
+            except (TypeError, ValueError):
+                pass
         if imdb_url:
             update_fields["imdb_url"] = imdb_url
             movie_doc["imdb_url"] = imdb_url
-        if imdb_id:
-            update_fields["imdb_id"] = imdb_id
-            movie_doc["imdb_id"] = imdb_id
-        await db.movie_updates.update_one(
-            {"_id": base_name},
-            {"$set": update_fields}
-        )
+        if update_fields:
+            await db.movie_updates.update_one(
+                {"_id": base_name},
+                {"$set": update_fields}
+            )
     except Exception as rating_error:
         logger.warning("Could not refresh IMDb rating for %s: %s", base_name, rating_error)
 
