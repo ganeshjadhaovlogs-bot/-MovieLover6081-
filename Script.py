@@ -279,7 +279,7 @@ Mᴇꜱꜱᴀɢᴇ : <b>{}</b>"""
 🌟 ʀᴀᴛɪɴɢ   : {rating}
 {episodes}</blockquote>─┉─•✧•─┉─
 
-🔍 <b>Sᴇᴀʀᴄʜ →</b> {search_link}
+<b>🔍 Sᴇᴀʀᴄʜ → {search_link} 🔍</b>
 """
 
 
