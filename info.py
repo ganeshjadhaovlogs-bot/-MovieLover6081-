@@ -173,7 +173,10 @@ BAD_WORDS = {
     "PrivateMovieZ", "toonworld4all", "themoviesboss", "1tamilmv",
     "tamilblasters", "1tamilblasters", "skymovieshd", "extraflix",
     "hdm2", "moviesmod", "hdhub4u", "mkvcinemas", "primefix",
-    "join", "www", "villa", "tg", "original"
+    "join", "www", "villa", "tg", "original" "toonworld4all", "themoviesboss", "1tamilmv", "skymovieshd", 
+    "extraflix", "hdm2", "moviesmod", "hdhub4u", "mkvcinemas", "primefix", "join", "www", "villa", 
+    "tg", "original", "ExtraF", "HDH", "CineVood", "ADDYRIPS", "mkvCinemas", "XDMovies", "PrimeXOfficial", 
+    "Paglu", "ADDYRIPS", "ADDYRI", "PrimeXOfficia", "PrimeX", "com", "hdmoive4", 
 }
 
 
