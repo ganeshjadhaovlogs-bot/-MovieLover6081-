@@ -265,13 +265,21 @@ async def media_handler(client, message):
 
     try:
         if await db.movie_update_status(temp.ME):
-            await process_and_send_update(client, media.file_name, media.caption)
+            duration = getattr(media, "duration", None)
+            duration_minutes = round(duration / 60) if duration else None
+            await process_and_send_update(
+                client, media.file_name, media.caption,
+                file_size=getattr(media, "file_size", 0),
+                duration_minutes=duration_minutes
+            )
     except Exception:
         logger.exception("Error processing media")
 
-async def process_and_send_update(client, filename, caption):
+async def process_and_send_update(client, filename, caption, file_size=0, duration_minutes=None):
     try:
         media_info = extract_media_info(filename, caption)
+        media_info["file_size"] = int(file_size or 0)
+        media_info["media_runtime"] = duration_minutes
         base_name = media_info["base_name"]
         processed = media_info["processed"]
 
@@ -296,6 +304,8 @@ async def _process_with_lock(client, filename, caption, media_info, base_name, p
         "language": media_info["language"],
         "ott_platform": media_info["ott_platform"],
         "timestamp": datetime.now(),
+        "file_size": media_info.get("file_size", 0),
+        "media_runtime": media_info.get("media_runtime"),
         "tag": media_info["tag"],
         "season": media_info["season"],
         "episode": media_info["episode"]
@@ -376,7 +386,11 @@ async def _process_with_lock(client, filename, caption, media_info, base_name, p
             "rating": (imdb_details.get("rating") if imdb_details.get("rating") not in (None, "", "N/A") else None),
             "imdb_url": imdb_details.get("url") or (f"https://www.imdb.com/title/{imdb_details.get('imdb_id')}/" if imdb_details.get("imdb_id") else ""),
             "year": details.get("year") or media_info["year"],
-            "runtime": format_runtime(details.get("runtime") or imdb_details.get("runtime")),
+            "runtime": (
+                format_runtime(media_info.get("media_runtime"))
+                if media_info.get("media_runtime")
+                else format_runtime(details.get("runtime") or imdb_details.get("runtime"))
+            ),
             "tag": media_info["tag"],
             "ott_platform": media_info["ott_platform"],
             "message_id": None,
@@ -399,6 +413,7 @@ async def _process_with_lock(client, filename, caption, media_info, base_name, p
                     {"$push": {"files": file_data}}
                 )
                 movie_doc["files"].append(file_data)
+                await _update_runtime_from_largest_file(movie_doc, base_name)
                 schedule_update(client, base_name)
     else:
         if any(f["filename"] == filename for f in movie_doc["files"]):
@@ -408,7 +423,34 @@ async def _process_with_lock(client, filename, caption, media_info, base_name, p
             {"$push": {"files": file_data}}
         )
         movie_doc["files"].append(file_data)
+        await _update_runtime_from_largest_file(movie_doc, base_name)
         schedule_update(client, base_name)
+
+async def _update_runtime_from_largest_file(movie_doc, base_name):
+    """Use the Telegram duration from the largest uploaded file when available."""
+    files = movie_doc.get("files") or []
+    if not files:
+        return
+    largest_file = max(files, key=lambda item: int(item.get("file_size") or 0))
+    duration_minutes = largest_file.get("media_runtime")
+    if not duration_minutes:
+        return
+    runtime = format_runtime(duration_minutes)
+    if runtime == "N/A":
+        return
+    movie_doc["runtime"] = runtime
+    try:
+        await db.movie_updates.update_one(
+            {"_id": base_name},
+            {"$set": {"runtime": runtime}}
+        )
+        logger.info(
+            "Runtime for %s selected from largest file (%s bytes): %s",
+            base_name, largest_file.get("file_size", 0), runtime
+        )
+    except Exception as runtime_error:
+        logger.warning("Could not save largest-file runtime for %s: %s", base_name, runtime_error)
+
 
 async def _refresh_imdb_rating(movie_doc, base_name):
     """Use IMDb's own rating and canonical title URL; never substitute TMDB score."""
