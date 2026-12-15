@@ -70,6 +70,57 @@ STANDARD_GENRES = {
     'Drama', 'Family', 'Fantasy', 'Film-Noir', 'History', 'Horror', 'Music',
     'Musical', 'Mystery', 'Romance', 'Sci-Fi', 'Sport', 'Thriller', 'War', 'Western'
 }
+GENRE_LOOKUP = {genre.casefold(): genre for genre in STANDARD_GENRES}
+GENRE_ALIASES = {
+    "science fiction": "Sci-Fi",
+    "sci fi": "Sci-Fi",
+    "scifi": "Sci-Fi",
+    "film noir": "Film-Noir",
+    "sports": "Sport",
+    "biographical": "Biography",
+}
+
+
+def normalize_genres(raw_genres, limit=3):
+    """Normalize genre values from TMDB/IMDb without dropping valid provider genres."""
+    if not raw_genres:
+        return "N/A"
+
+    if isinstance(raw_genres, dict):
+        raw_genres = [raw_genres]
+    elif isinstance(raw_genres, str):
+        raw_genres = raw_genres.split(",")
+    elif not isinstance(raw_genres, (list, tuple, set)):
+        return "N/A"
+
+    normalized = []
+    seen = set()
+    for item in raw_genres:
+        if isinstance(item, dict):
+            item = item.get("name") or item.get("title")
+        if not isinstance(item, str):
+            continue
+
+        # Some providers return several genres inside one list item.
+        for value in item.split(","):
+            value = " ".join(value.strip().split())
+            if not value or value.casefold() in {"n/a", "na", "none", "unknown"}:
+                continue
+
+            key = value.casefold()
+            genre = GENRE_LOOKUP.get(key) or GENRE_ALIASES.get(key)
+            if not genre:
+                # Keep legitimate provider genres (e.g. Reality, Talk, Kids)
+                # instead of incorrectly replacing the entire genre field with N/A.
+                genre = value.title()
+
+            if genre.casefold() not in seen:
+                normalized.append(genre)
+                seen.add(genre.casefold())
+            if len(normalized) >= limit:
+                return ", ".join(normalized)
+
+    return ", ".join(normalized) if normalized else "N/A"
 
 # Precompiled regex patterns
 CLEAN_PATTERN = re.compile(r'@[^ \n\r\t\.,:;!?()\[\]{}<>\\/"\'=_%]+|\bwww\.[^\s\]\)]+|\([\@^]+\)|\[[\@^]+\]')
@@ -372,12 +423,9 @@ async def _process_with_lock(client, filename, caption, media_info, base_name, p
         else:
             logger.info("No official landscape backdrop found for %s; branded fallback will be used", base_name)
 
-        raw_genres = details.get("genres", "N/A")
-        if isinstance(raw_genres, str):
-            genre_list = [g.strip() for g in raw_genres.split(",")]
-            genres = ", ".join(g for g in genre_list if g in STANDARD_GENRES) or "N/A"
-        else:
-            genres = ", ".join(g for g in raw_genres if g in STANDARD_GENRES) or "N/A"
+        genres = normalize_genres(details.get("genres"))
+        if genres == "N/A":
+            genres = normalize_genres(imdb_details.get("genres"))
         movie_doc = {
             "_id": base_name,
             "files": [file_data],
