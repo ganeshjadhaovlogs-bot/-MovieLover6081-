@@ -81,7 +81,7 @@ GENRE_ALIASES = {
 }
 
 
-def normalize_genres(raw_genres, limit=3):
+def normalize_genres(raw_genres, limit=4):
     """Normalize genre values from TMDB/IMDb without dropping valid provider genres."""
     if not raw_genres:
         return "N/A"
