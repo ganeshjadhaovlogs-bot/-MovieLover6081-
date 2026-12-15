@@ -427,6 +427,7 @@ async def _process_with_lock(client, filename, caption, media_info, base_name, p
         genres = normalize_genres(imdb_details.get("genres"))
         movie_doc = {
             "_id": base_name,
+            "display_title": base_name,  # Clean title/year derived from the Database filename
             "files": [file_data],
             "poster_url": details.get("poster_url"),
             "genres": genres,
@@ -463,6 +464,13 @@ async def _process_with_lock(client, filename, caption, media_info, base_name, p
                 await _update_runtime_from_largest_file(movie_doc, base_name)
                 schedule_update(client, base_name)
     else:
+        # Preserve the title parsed from the original Database filename for the channel post.
+        if not movie_doc.get("display_title"):
+            await db.movie_updates.update_one(
+                {"_id": base_name},
+                {"$set": {"display_title": base_name}}
+            )
+            movie_doc["display_title"] = base_name
         if any(f["filename"] == filename for f in movie_doc["files"]):
             return
         await db.movie_updates.update_one(
@@ -906,10 +914,10 @@ def generate_movie_message(movie_doc, base_name):
         rating_text = f'<a href="{movie_doc.get("imdb_url")}"><b>{r:.1f}/10</b></a>' if 0 < r <= 10 and movie_doc.get("imdb_url") else "<b>N/A</b>"
     except (TypeError, ValueError):
         rating_text = "<b>N/A</b>"
-    year_val = str(movie_doc.get("year") or "")
-    filename_display = base_name
-    if year_val and filename_display.strip().endswith(year_val):
-        filename_display = filename_display.strip()[:-len(year_val)].strip()
+    # Use the clean title/year parsed from the Database upload filename.
+    # The title already contains the year, so don't append IMDb/TMDB year again.
+    filename_display = movie_doc.get("display_title") or base_name
+    year_val = "" if movie_doc.get("display_title") else str(movie_doc.get("year") or "")
     return script.MOVIE_UPDATE_NOTIFY_TXT.format(
         poster_url=movie_doc.get("poster_url", ""),
         imdb_url=movie_doc.get("imdb_url", ""),
