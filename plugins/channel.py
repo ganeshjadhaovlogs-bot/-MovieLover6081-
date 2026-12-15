@@ -423,9 +423,8 @@ async def _process_with_lock(client, filename, caption, media_info, base_name, p
         else:
             logger.info("No official landscape backdrop found for %s; branded fallback will be used", base_name)
 
-        genres = normalize_genres(details.get("genres"))
-        if genres == "N/A":
-            genres = normalize_genres(imdb_details.get("genres"))
+        # Channel post genres must always come from IMDb, not TMDB.
+        genres = normalize_genres(imdb_details.get("genres"))
         movie_doc = {
             "_id": base_name,
             "files": [file_data],
